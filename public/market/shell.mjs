@@ -13,10 +13,10 @@ const accountIcon = `<span class="nav-avatar-icon">${icon('user',20)}</span>`;
 
 export function navigationLinks({ includeShortcuts = false } = {}) {
   const pages = [
-    ['home', 'Explore'], ['areas', 'All areas'], ['wanted', 'Wanted adverts'],
+    ['areas', 'All areas'], ['wanted', 'Wanted adverts'],
     ['post', 'Post an advert'], ['plans', 'Plans'], ['account', 'Your account'],
   ];
-  if (includeShortcuts) pages.splice(3, 0, ['saved', 'Saved areas'], ['messages', 'Messages']);
+  if (includeShortcuts) pages.splice(2, 0, ['saved', 'Saved areas'], ['messages', 'Messages']);
   return `<nav class="panel-menu" aria-label="Pages">
     ${pages.map(([view, title]) => `<button type="button" data-nav="${view}">${title}</button>`).join('')}
   </nav><div class="menu-alpha">${alphaBadge}</div>`;
@@ -81,7 +81,6 @@ export function shell({showLanding = true} = {}) {
     <nav class="nav-wrap" aria-label="Main navigation">
       <div class="nav-identity"><a class="brand" href="/" aria-label="LetMallow home">${logo}</a>${alphaBadge}</div>
       <div class="nav-links">
-        <button class="nav-link" type="button" data-nav="home">Explore</button>
         <button class="nav-link" type="button" data-nav="wanted">Wanted adverts</button>
         <button class="nav-link" type="button" data-nav="plans">Plans</button>
       </div>
