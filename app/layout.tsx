@@ -17,7 +17,7 @@ export default function Layout({ children }: { children: React.ReactNode }) {
         {appIconLinks.map(link => <link key={link.href} {...link} />)}
         {/* eslint-disable-next-line @next/next/no-css-tags -- Both hosts serve this shared stylesheet. */}
         <link rel="stylesheet" href="/market/style.css" />
-        <link rel="preload" as="font" href="/market/fonts/nunito-latin.woff2" type="font/woff2" crossOrigin="anonymous" />
+        <link rel="preload" as="font" href="/market/fonts/dm-sans.woff2" type="font/woff2" crossOrigin="anonymous" />
       </head>
       <body>
         {children}

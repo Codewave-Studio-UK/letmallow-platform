@@ -19,9 +19,15 @@ export const billsText = {
 export const advertStates = { pending: 'Pending review', live: 'Published', rejected: 'Removed from publication', expired: 'Expired' };
 export function match(a,f){
  const query=normalise(f.area),p=findPlace(f.area);
- return Boolean((!query||normalise(a.area).includes(query)||normalise(a.nation)===query||(p&&findPlace(a.area)?.id===p.id))&&(f.kind==='any'?a.kind!=='wanted':a.kind===f.kind)&&(!f.max||a.rent<=f.max));
+ const area=normalise(a.area);
+ const isDistrict=/^[a-z]{1,2}\d[\da-z]?$/.test(query);
+ const byName=p && [normalise(label(p)),'caerdydd','ynys mon'].includes(query) && findPlace(a.area)?.id===p.id;
+ const locationMatch=!query||normalise(a.nation)===query||byName||
+   (isDistrict?area.split(' ').includes(query):area.includes(query));
+ return Boolean(locationMatch && (f.kind==='any'?a.kind!=='wanted':a.kind===f.kind) &&
+   (!f.min||a.rent>=f.min) && (!f.max||a.rent<=f.max));
 }
 export const contactQuestions=['Is this still available?','Can I arrange a viewing?','Which bills are included?','Are you still looking for a home?'];
-export const contactReplies=['Yes, still available.','Please see the advert for viewing details.','Please see the bills information in the advert.','This advert is now closed.'];
+export const contactReplies=['Yes, still available.','Please see the advert for viewing details.','Please see the bills information in the advert.','This advert is now closed.','Yes, I’m still looking for a home.','Thank you, I’ve found a home.'];
 export const plans={renter:{name:'Renter Plus',amount:600},landlord:{name:'Landlord Plus',amount:1200},extra:{name:'Extra advert',amount:300}};
 export const limits=(role,plus)=>role==='landlord'?{ads:plus?5:1,analytics:plus}:{responses:plus?30:3,wanted:plus?3:1,early:plus};
