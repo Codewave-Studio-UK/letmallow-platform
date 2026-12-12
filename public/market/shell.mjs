@@ -62,9 +62,13 @@ export function hero({title,description,image,action}) {
 
 export function landing(letting=false) {
   const featured = ['london','bristol','manchester','cardiff','anglesey','isle-of-wight'];
+  const photo=letting?'garden-double':'daylight-lounge';
   return `<section class="hero--landing" aria-labelledby="home-headline">
-    <picture><source media="(width < 640px)" srcset="/market/brand/terraces-840.webp 840w, /market/brand/terraces-1536.webp 1536w">
-    <img class="hero-image" width="2172" height="724" alt="" src="/market/brand/terraces.webp" srcset="/market/brand/terraces-840.webp 840w, /market/brand/terraces-1536.webp 1536w, /market/brand/terraces.webp 2172w" sizes="100vw" fetchpriority="high"></picture>
+    <picture>
+      <img class="hero-image" width="1280" height="853" alt="" src="/market/photos/${photo}.webp"
+        srcset="/market/photos/${photo}-640.webp 640w, /market/photos/${photo}.webp 1280w"
+        sizes="(max-width: 400px) 390px, (max-width: 700px) 100vw, (max-width: 1023px) 625px, (min-width: 2100px) 1280px, 61vw" fetchpriority="high">
+    </picture>
     <div class="hero-copy">
       <h1 id="home-headline">Find your next <em>${letting?'tenant.':'home.'}</em></h1>
       <p>${letting?'Search wanted adverts by area and monthly budget.':'Rooms, flats and houses to rent across England and Wales.'}</p>
@@ -89,7 +93,7 @@ export function landing(letting=false) {
     <article><img src="/market/photos/olive-lounge-640.webp" width="640" height="427" alt="" loading="lazy">
       <div><h2>Looking for a home?</h2><p>Tell landlords where you’d like to live and what you can afford.</p><button class="btn outline" data-nav="post" data-mode="wanted">Post a wanted advert</button></div>
     </article>`:`
-    <article><img src="/market/photos/garden-double-640.webp" width="640" height="427" alt="" loading="lazy">
+    <article><img src="/market/photos/${letting?'daylight-lounge':'garden-double'}-640.webp" width="640" height="426" alt="" loading="lazy">
       <div><h2>Got a place to let?</h2><p>List a room or a whole property for free and manage enquiries in one place.</p><button class="btn outline" data-nav="post" data-mode="offer">List a property</button></div>
     </article>`).join('')}
   </section>`;

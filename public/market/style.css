@@ -391,7 +391,7 @@ html:has(.browsing) { scroll-padding-bottom: calc(var(--target) + 2 * var(--spac
   *, *::before, *::after { scroll-behavior: auto !important; transition: none !important; }
 }
 
-/* The navigation, illustration and search bar stay light in both themes. */
+/* The navigation, photography and search bar stay light in both themes. */
 .short-label {display:none}
 @media (max-width:400px) {
   .short-label { display:inline }
@@ -401,9 +401,6 @@ html:has(.browsing) { scroll-padding-bottom: calc(var(--target) + 2 * var(--spac
   .search-form .search-field { padding-inline: .65rem; }
   .search-form .search-field .per-month {display:none}
   .search-form .location .icon {display:none}
-}
-@media (min-width:1800px) {
-  .hero--landing .hero-image {object-fit:fill}
 }
 .icon { flex: none; vertical-align: middle; stroke-width: 1.85; }
 main, footer > div { width: var(--content-width); margin-inline: auto; }
@@ -442,14 +439,17 @@ main:has(.hero--landing) > :not(.hero--landing) { width: var(--content-width); m
 .panel-menu button[aria-current] { background: var(--action-tint); color: var(--action); }
 
 .hero--landing {
-  color: #211b39; background: #d5defb; position: relative; isolation: isolate;
-  display: flex; flex-direction: column; align-items: center; text-align: center;
-  min-height: clamp(26.5rem,33.333vw,36rem); padding: clamp(3.6rem,5.35vw,6.15rem) 0 5.25rem;
+  color: #211b39; background: #f6f4f2; position: relative; isolation: isolate;
+  display: flex; flex-direction: column; align-items: flex-start; justify-content: center;
+  min-height: clamp(26.5rem,33.333vw,36rem); padding: 3.5rem max(var(--gutter), calc((100% - 1296px)/2));
 }
-.hero--landing picture { position: absolute; inset: 0; overflow: hidden; z-index: -1; }
-.hero-image { position: absolute; bottom: 0; width: 100%; height: 100%; object-fit: cover; object-position: center bottom; }
-.hero-copy { width: min(96%,58rem); }
-.hero-copy h1 { font-size: clamp(3.4rem,5.3vw,5.65rem); letter-spacing: -.068em; font-weight: 710; line-height: 1.08; }
+.hero--landing picture {
+  position: absolute; inset: 0 0 0 auto; overflow: hidden; z-index: -1; width: min(61%,1280px);
+  mask-image: linear-gradient(97deg, transparent 10%, #0002 23%, #000 43%);
+}
+.hero-image { width: 100%; height: 100%; object-fit: cover; object-position: 52% 54%; }
+.hero-copy { max-width: 100%; }
+.hero-copy h1 { font-size: clamp(3.4rem,5.1vw,5rem); letter-spacing: -.068em; font-weight: 710; line-height: 1.08; }
 .hero-copy em { color: #6736d8; font: italic 500 1.14em/.8 Newsreader,Georgia,serif; letter-spacing: -.057em; }
 .hero-copy p { color: #49445e; margin: .85rem auto 0; font-size: clamp(1.05rem,1.38vw,1.3rem); letter-spacing: -.018em; font-weight: 450; text-wrap: balance; }
 .hero-shortcut {
@@ -535,7 +535,6 @@ footer > div { padding: 2rem 0; justify-content: space-between; }
   .nav-actions { gap: 0; }
   .nav-link { font-size: .94rem; }
   .post-action { margin-inline: .4rem .7rem; }
-  .hero-image { object-fit: fill; }
   .search-form { width: min(53rem,89%); }
 }
 @media (max-width: 1023px) {
@@ -550,10 +549,11 @@ footer > div { padding: 2rem 0; justify-content: space-between; }
   .nav-dropdown { display: block; z-index: 2; }
   .nav-actions { gap: .3rem; }
   .post-action { margin-inline: .35rem; }
-  .hero--landing { min-height: 25rem; padding-top: 3.2rem; padding-bottom: 6rem; }
-  .hero--landing picture { height: 85%; top: auto; mask-image: linear-gradient(to bottom,transparent,#000 20%); }
-  .hero-copy h1 { font-size: clamp(2.8rem,6.1vw,3.65rem); }
-  .hero-copy p { max-width: 56%; }
+  .hero--landing { min-height: 25rem; padding-block: 3rem; }
+  .hero--landing picture { mask-image: linear-gradient(96deg, transparent 11%, #0002 26%, #000 56%); }
+  .hero-copy h1 { font-size: clamp(2.45rem,5.4vw,3.55rem); }
+  .hero-copy p { max-width: min(48vw,23rem); margin-left: 0; }
+  .hero--landing .tenant-search { max-width: 38rem; }
   .area-strip { grid-auto-columns: calc((100% - 2 * var(--gap)) / 3); }
   .search-form { width: 93%; padding: .62rem; margin-top: 1.5rem; }
   .search-form .search-field { padding-inline: .85rem; gap: .55rem; }
@@ -572,11 +572,12 @@ footer > div { padding: 2rem 0; justify-content: space-between; }
   .nav-wrap { min-height: 4rem; }
   .nav-action.messages { display: none; }
   .post-action { padding: .5rem .85rem; font-size: .875rem; min-height: 2.65rem; }
-  .hero--landing { min-height: 0; padding: 2rem 0 clamp(6.6rem,24vw,9rem); background: linear-gradient(#d6defc 12%, #f3f3ff 85%); }
-  .hero--landing picture { height: auto; aspect-ratio: 2.65; mask-image: linear-gradient(to bottom,transparent,#000 31%); }
+  .hero--landing { min-height: 0; padding: 1.9rem 0 clamp(9rem,36vw,13rem); text-align: center; align-items: center; }
+  .hero--landing picture { width: 100%; height: clamp(16rem,64vw,23rem); top: auto; mask-image: linear-gradient(transparent, #000 40%); }
+  .hero-image { object-position: 50% 62%; }
   .hero-copy { width: 92%; }
   .hero-copy h1 { font-size: clamp(2.25rem,9.3vw,3.25rem); }
-  .hero-copy p { font-size: 1rem; margin-top: .6rem; max-width: 23rem; }
+  .hero-copy p { font-size: 1rem; margin: .6rem auto 0; max-width: 23rem; }
   .hero-shortcut { margin-top: 1rem; }
   .search-form, .search-form.tenant-search { grid-template-columns: repeat(2,minmax(0,1fr)); border-radius: 1.35rem; width: min(calc(100% - 2rem),30rem); gap: .4rem 0; padding: .85rem; margin-top: 1.35rem; }
   .search-form .location, .search-form .btn, .tenant-search .search-field { grid-column: 1/-1; }
@@ -609,7 +610,7 @@ footer > div { padding: 2rem 0; justify-content: space-between; }
   .nav-identity .alpha, .per-month { display: none; }
   .prompts article { grid-template-columns: 1fr; }
   .prompts img { display: none; }
-  .hero-copy h1 { font-size: 2rem; }
+  .hero-copy h1 { font-size: min(2rem,9.35vw); }
 }
 
 
@@ -689,6 +690,7 @@ dialog .close { border: none; }
 #notice { border-radius: .85rem; padding: .9rem 1.4rem; box-shadow: var(--shadow); }
 @media (min-width: 701px) {
   .search-form .search-field:not(.location) { border-left: 1px solid #e3e0eb; }
+  .hero--landing .search-form { margin-inline: 0; width: min(100%,55rem); }
   .hero-copy em { margin-left: .065em; }
 }
 @media (min-width:1024px) {
