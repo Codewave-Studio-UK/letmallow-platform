@@ -7,7 +7,10 @@ export async function handle(req,{db,user,env={},now=Math.floor(Date.now()/1000)
  try{
  const op=new URL(req.url).pathname.split('/').pop(),admin=!!(user&&env.REVIEWER_EMAIL&&env.REVIEWER_EMAIL.toLowerCase()===user.email.toLowerCase());
  if(req.method==='GET'&&op==='session')return reply({signedIn:!!user,reviewer:admin,stripe:ready(env)});
- if(req.method==='GET'&&op==='homes')return reply({ads:await db.rows("SELECT "+fields+" FROM ads WHERE status='live' AND expires>? ORDER BY created DESC LIMIT 500",[now])});
+ if(req.method==='GET'&&op==='homes'){
+   const rows=await db.rows("SELECT "+fields+" FROM ads WHERE status='live' AND expires>? ORDER BY created DESC,id ASC LIMIT 501",[now]);
+   return reply({ads:rows.slice(0,500),serverNow:now,truncated:rows.length>500});
+ }
  if(req.method==='POST'&&op==='stripe-webhook')return reply(await webhook(req,db,env,now));
  assert(user,401,'Sign in to continue.');
  if(req.method==='GET'&&op==='account'){

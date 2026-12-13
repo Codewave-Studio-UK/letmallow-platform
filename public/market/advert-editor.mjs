@@ -81,12 +81,6 @@ export function advertEditor(mode,ad,step,{signedIn,signInUrl,pending}) {
   </div>`;
 }
 
-export function draftText(ad) {
-  const title=ad.title.trim().replace(/[.!?]+$/, '');
-  const price=money(ad.rent)+' a month';
-  return `${title}. ${ad.kind==='wanted'?'I’m looking for a home in '+ad.area.trim()+'. My budget is '+price:'The '+homeTypes[ad.kind].toLowerCase()+' is in '+ad.area.trim()+'. Rent is '+price}. ${billsText[ad.bills]||'Bills to confirm'}.`;
-}
-
 // Keep a draft in memory. Persist it for one short sign-in round trip only.
 const key=mode=>'lm-resume-'+mode;
 export function rememberDraft(mode,ad) {

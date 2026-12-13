@@ -1,0 +1,264 @@
+[
+  {
+    "version": 1,
+    "turn": 1,
+    "tool": "search",
+    "status": "ok",
+    "facts": [
+      {
+        "field": "advertId",
+        "value": "A",
+        "sourceId": "ad:A"
+      },
+      {
+        "field": "truncated",
+        "value": false,
+        "sourceId": "feed:homes"
+      }
+    ],
+    "sourceIds": [
+      "ad:A",
+      "feed:homes"
+    ],
+    "reasonCodes": [],
+    "next": [
+      "show-results",
+      "edit"
+    ]
+  },
+  {
+    "version": 1,
+    "turn": 2,
+    "tool": "search",
+    "status": "empty",
+    "facts": [],
+    "sourceIds": [
+      "feed:homes"
+    ],
+    "reasonCodes": [
+      "NO_MATCH"
+    ],
+    "next": [
+      "edit",
+      "open-provider"
+    ]
+  },
+  {
+    "version": 1,
+    "turn": 3,
+    "tool": "compare",
+    "status": "ok",
+    "facts": [
+      {
+        "field": "rentPcm",
+        "value": 850,
+        "sourceId": "ad:A"
+      },
+      {
+        "field": "rentPcm",
+        "value": 900,
+        "sourceId": "ad:B"
+      }
+    ],
+    "sourceIds": [
+      "ad:A",
+      "ad:B"
+    ],
+    "reasonCodes": [],
+    "next": [
+      "open-advert"
+    ]
+  },
+  {
+    "version": 1,
+    "turn": 4,
+    "tool": "draft",
+    "status": "ok",
+    "facts": [
+      {
+        "field": "title",
+        "value": "Room in Bristol",
+        "sourceId": "form:offer"
+      },
+      {
+        "field": "body",
+        "value": "The monthly rent is £850. Bills are included.",
+        "sourceId": "form:offer"
+      }
+    ],
+    "sourceIds": [
+      "form:offer"
+    ],
+    "reasonCodes": [],
+    "next": [
+      "preview"
+    ]
+  },
+  {
+    "version": 1,
+    "turn": 5,
+    "tool": "help",
+    "status": "ok",
+    "facts": [
+      {
+        "field": "helpTopic",
+        "value": "safety",
+        "sourceId": "help:safety"
+      }
+    ],
+    "sourceIds": [
+      "help:safety"
+    ],
+    "reasonCodes": [],
+    "next": [
+      "open-report",
+      "open-source"
+    ]
+  },
+  {
+    "version": 1,
+    "turn": 6,
+    "tool": "area",
+    "status": "ok",
+    "facts": [
+      {
+        "field": "averagePcm",
+        "value": 1179,
+        "sourceId": "card:cardiff-202610"
+      },
+      {
+        "field": "period",
+        "value": "2026-10",
+        "sourceId": "card:cardiff-202610"
+      }
+    ],
+    "sourceIds": [
+      "card:cardiff-202610"
+    ],
+    "reasonCodes": [],
+    "next": [
+      "open-source"
+    ]
+  },
+  {
+    "version": 1,
+    "turn": 7,
+    "tool": "review",
+    "status": "ok",
+    "facts": [
+      {
+        "field": "issueCode",
+        "value": "PRICE",
+        "sourceId": "check:price"
+      },
+      {
+        "field": "checklistId",
+        "value": "price-review",
+        "sourceId": "check:price"
+      }
+    ],
+    "sourceIds": [
+      "check:price"
+    ],
+    "reasonCodes": [],
+    "next": [
+      "open-review"
+    ]
+  },
+  {
+    "version": 1,
+    "turn": 8,
+    "tool": "sources",
+    "status": "ok",
+    "facts": [
+      {
+        "field": "cardId",
+        "value": "cardiff-202610",
+        "sourceId": "card:cardiff-202610"
+      },
+      {
+        "field": "sourceState",
+        "value": "current",
+        "sourceId": "card:cardiff-202610"
+      }
+    ],
+    "sourceIds": [
+      "card:cardiff-202610"
+    ],
+    "reasonCodes": [],
+    "next": [
+      "open-source"
+    ]
+  },
+  {
+    "version": 1,
+    "turn": 9,
+    "tool": null,
+    "status": "clarify",
+    "facts": [],
+    "sourceIds": [],
+    "reasonCodes": [
+      "AMBIGUOUS_PLACE"
+    ],
+    "next": [
+      "edit"
+    ]
+  },
+  {
+    "version": 1,
+    "turn": 6,
+    "tool": "area",
+    "status": "stale",
+    "facts": [],
+    "sourceIds": [],
+    "reasonCodes": [
+      "EXPIRED"
+    ],
+    "next": [
+      "open-source"
+    ]
+  },
+  {
+    "version": 1,
+    "turn": 1,
+    "tool": "search",
+    "status": "unavailable",
+    "facts": [],
+    "sourceIds": [],
+    "reasonCodes": [
+      "OFFLINE"
+    ],
+    "next": [
+      "retry",
+      "open-manual"
+    ]
+  },
+  {
+    "version": 1,
+    "turn": 12,
+    "tool": null,
+    "status": "denied",
+    "facts": [],
+    "sourceIds": [],
+    "reasonCodes": [
+      "DISCRIMINATION"
+    ],
+    "next": [
+      "open-help"
+    ]
+  },
+  {
+    "version": 1,
+    "turn": 5,
+    "tool": "help",
+    "status": "handoff",
+    "facts": [],
+    "sourceIds": [],
+    "reasonCodes": [
+      "TEXT_HELP"
+    ],
+    "next": [
+      "open-report"
+    ]
+  }
+]

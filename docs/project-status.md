@@ -1,5 +1,7 @@
 # LetMallow — alpha project status
 
+**13/12/2026** · [Ask LetMallow 1.0.0-alpha.1](agent/README.md) is a development build. See [what passed and what still needs evidence](agent/verification.md). The host observations below are historical.
+
 Source-import checkpoint: **06/11/2026**. See the [later alpha increment evidence](alpha-increment-2026-11-06.md) for subsequent runtime observations and checks. This is a delivery checkpoint, not a stable-release approval.
 
 ## Product baseline

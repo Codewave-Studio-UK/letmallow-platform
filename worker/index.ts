@@ -3,7 +3,7 @@ import { runWithConnectorBinding } from "../lib/connector-context";
 import type { ConnectorBinding } from "../lib/connector-contract.mjs";
 
 const worker = {
-  fetch(request: Request, env: Cloudflare.Env, ctx: ExecutionContext<{ CONNECTORS?: ConnectorBinding }>) {
+  async fetch(request: Request, env: Cloudflare.Env, ctx: ExecutionContext<{ CONNECTORS?: ConnectorBinding }>) {
     let binding = ctx.props?.CONNECTORS;
     // Local preview emulates the same request-scoped capability. This branch and
     // the auxiliary service binding are absent from production builds.
@@ -23,7 +23,20 @@ const worker = {
         },
       };
     }
-    return runWithConnectorBinding(binding, () => handler.fetch(request, env, ctx));
+    const response = await runWithConnectorBinding(binding, () => handler.fetch(request, env, ctx));
+    if (import.meta.env.DEV || !response.headers.get("content-type")?.includes("text/html")) {
+      return response;
+    }
+    // The framework streams inline bootstrap data. Permit only this response's scripts.
+    const nonce = crypto.randomUUID().replaceAll("-", "");
+    const html = new HTMLRewriter().on("script", {
+      element(element) {
+        if (!element.hasAttribute("src")) element.setAttribute("nonce", nonce);
+      },
+    }).transform(response);
+    html.headers.set("Content-Security-Policy", `default-src 'self'; script-src 'self' 'nonce-${nonce}'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'`);
+    html.headers.set("Cache-Control", "private, no-store");
+    return html;
   },
 };
 

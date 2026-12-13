@@ -764,3 +764,46 @@ dialog .close { border: none; }
   .provider-list > div { padding-inline:.85rem; }
   .result-toolbar .btn { padding-inline:.75rem; }
 }
+
+/* Ask LetMallow shares the existing modal, spacing scale and focus colours. */
+.manual-only :is([data-nav="smart"],[data-check],[data-sources],[data-disable],
+  [data-draft],[data-compare],[data-undo],label:has([data-pick])) { display:none !important; }
+.agent-dialog { width:min(39rem,calc(100% - 1.5rem)); border-radius:24px; overscroll-behavior:contain; }
+.agent-dialog :is(.form, label, input, textarea, select, .btn), .agent-stack > * { min-width:0; max-width:100%; }
+.agent-stack, .agent-column, .agent-fields, .agent-comparison, #agent-output:not(:empty) {
+  display:grid; gap:.85rem; grid-template-columns:minmax(0,1fr); overflow-wrap:anywhere;
+}
+.agent-stack { color:var(--ink); font-size:.96rem; }
+.agent-stack .form { margin-top:0; gap:.75rem; }
+.agent-dialog small, .agent-stack > p { color:var(--muted); line-height:1.45; }
+.agent-stack small { font-size:.88rem; }
+.agent-tasks { display:flex; gap:.32rem; flex-wrap:wrap; }
+.agent-tasks button {
+  background:var(--raised); color:var(--ink); border-radius:12px; padding:.55rem .72rem;
+  font-size:.93rem; font-weight:700; min-height:2.75rem; flex:1 0 auto;
+}
+.agent-tasks button:hover { background:var(--alpha-tint); }
+.agent-tasks button[aria-pressed=true] { color:#fff; background:var(--action); }
+.agent-stack textarea { min-height:4.5rem; }
+.agent-search-choice[hidden], #agent-question[hidden], [data-undo][hidden] { display:none; }
+.agent-stack .check, .agent-bar, .agent-support { padding-top:.35rem; }
+.agent-support { border-top:1px solid var(--line); padding-top:1rem; }
+.agent-stack .btn { white-space:normal; }
+.agent-stack .actions, .agent-dialog .actions { flex-wrap:wrap; gap:.6rem; }
+.agent-fields label, .agent-stack .form label { min-width:0; }
+.agent-column, .agent-preview { border:1px solid var(--line); border-radius:16px; padding:1rem; background:var(--raised); }
+.agent-column a, .agent-dialog a { text-decoration:underline; text-underline-offset:.16rem; }
+.agent-bar { gap:1rem; flex-wrap:wrap; }
+.agent-bar button { font-size:.95rem; }
+.review-row summary, details.result-group summary { cursor:pointer; font-weight:700; padding-block:.8rem; }
+.result-card .check { display:flex; align-items:center; gap:.4rem; cursor:pointer; }
+.agent-dialog input[type=checkbox], .result-card .check input { accent-color:var(--action); width:1.1rem; height:1.1rem; flex-shrink:0; }
+@media(min-width:540px) {
+  .agent-fields { grid-template-columns:repeat(2,minmax(0,1fr)); }
+  .agent-comparison { grid-template-columns:repeat(auto-fit,minmax(9rem,1fr)); }
+}
+@media(max-width:539px) {
+  .agent-dialog { padding:1rem; max-height:94dvh; border-radius:18px; }
+  .agent-stack .actions > .btn { flex:1 1 auto; }
+  .agent-dialog .agent-column, .agent-dialog .agent-preview { padding:.75rem; }
+}

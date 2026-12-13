@@ -1,0 +1,141 @@
+[
+  {
+    "version": 1,
+    "turn": 1,
+    "tool": "moderate",
+    "args": {
+      "mode": "homes",
+      "kind": "room",
+      "nation": "England",
+      "area": "BS30",
+      "maxPcm": 900,
+      "bills": "Included"
+    }
+  },
+  {
+    "version": 2,
+    "turn": 1,
+    "tool": "search",
+    "args": {
+      "mode": "homes",
+      "kind": "room",
+      "nation": "England",
+      "area": "BS30",
+      "maxPcm": 900,
+      "bills": "Included"
+    }
+  },
+  {
+    "version": 1,
+    "turn": 2,
+    "tool": "search",
+    "args": {
+      "mode": "tenants",
+      "kind": "wanted",
+      "nation": "England",
+      "area": "Bristol",
+      "minPcm": 900,
+      "bills": "any",
+      "maxPcm": 950
+    }
+  },
+  {
+    "version": 1,
+    "turn": 1,
+    "tool": "search",
+    "args": {
+      "mode": "homes",
+      "kind": "room",
+      "nation": "England",
+      "area": "BS30",
+      "maxPcm": 900.5,
+      "bills": "Included"
+    }
+  },
+  {
+    "version": 1,
+    "turn": 1,
+    "tool": "search",
+    "args": {
+      "mode": "homes",
+      "kind": "wanted",
+      "nation": "England",
+      "area": "BS30",
+      "maxPcm": 900,
+      "bills": "Included"
+    }
+  },
+  {
+    "version": 1,
+    "turn": 3,
+    "tool": "compare",
+    "args": {
+      "ids": [
+        "A",
+        "A"
+      ]
+    }
+  },
+  {
+    "version": 1,
+    "turn": 4,
+    "tool": "draft",
+    "args": {
+      "mode": "offer",
+      "selection": "active-form",
+      "proof": "forbidden"
+    }
+  },
+  {
+    "version": 1,
+    "turn": 5,
+    "tool": "help",
+    "args": {
+      "topic": "unknown"
+    }
+  },
+  {
+    "version": 1,
+    "turn": 7,
+    "tool": "review",
+    "args": {
+      "selection": "active-review-row",
+      "owner": "x"
+    }
+  },
+  {
+    "version": 1,
+    "turn": 8,
+    "tool": "sources",
+    "args": {
+      "url": "external"
+    }
+  },
+  {
+    "version": 1,
+    "turn": 1,
+    "tool": "search",
+    "args": {
+      "mode": "homes",
+      "kind": "room",
+      "nation": "England",
+      "area": "BS30",
+      "maxPcm": 900,
+      "bills": "Included",
+      "benefits": true
+    }
+  },
+  {
+    "version": 1,
+    "turn": 0,
+    "tool": "search",
+    "args": {
+      "mode": "homes",
+      "kind": "room",
+      "nation": "England",
+      "area": "BS30",
+      "maxPcm": 900,
+      "bills": "Included"
+    }
+  }
+]
