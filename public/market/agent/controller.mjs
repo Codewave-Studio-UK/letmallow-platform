@@ -178,7 +178,7 @@ export function createController(expired = () => {}) {
       if (answer.status === 'clarify') {
         if (++pending > 2) {
           partial = undefined;
-          return { status: 'handoff', message: 'Try the ordinary controls or contact us by text.' };
+          return { status: 'handoff', message: 'Try the ordinary controls or open How it works.' };
         }
       } else pending = 0;
       return answer;

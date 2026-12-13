@@ -8,7 +8,8 @@ function interpret(text) {
   const {area,kind,max}=proposal(text).filters??defaults(false);
   return {area,kind,max};
 }
-import {findPlace,limits,match,places} from '../public/market/domain.mjs';
+import {findPlace,match,places} from '../public/market/domain.mjs';
+import {limits} from '../market/plans.mjs';
 import {neonStore} from '../market/store.mjs';
 import {ready} from '../market/stripe.mjs';
 const origin='https://letmallow.test',now=1800000000,day=86400;
@@ -72,7 +73,7 @@ test('reviewer-only queue, conflict, revocation and manual unpublish affect actu
   assert.equal((await call('enquire',renter,{id,question:'Is this still available?'}))[0],409);
 });
 test('a lost acknowledgement does not replay an accepted moderation write',async()=>{
-  const {requestMarketplace}=await import('../public/market/client-api.mjs');
+  const {requestMarketplace}=await import('../market/client-api.mjs');
   const {call,posted}=world(),id=await posted();
   let count=0;
   const send=async(_,init)=>{

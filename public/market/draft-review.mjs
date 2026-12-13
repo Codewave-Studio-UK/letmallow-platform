@@ -16,7 +16,7 @@ export function reviewDraft({ form, ad, mode, modal, panel, leave, controller })
   const original = { title: form.elements.title.value, body: form.elements.body.value };
   modal(
     'Review your draft',
-    `<form id="draft-preview" class="form">
+    `<form method="dialog" id="draft-preview" class="form">
     ${result.facts
       .map(
         ({

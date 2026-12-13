@@ -1,23 +1,17 @@
-import { agentEnabled, backup } from './assistance.mjs';
-import { reviewPage, checklist, health } from './review.mjs';
+import { agentEnabled } from './assistance.mjs';
+import { createDemo, profiles, ownerOf, enquirerFor, questionsFor, repliesFor, hasContact } from './demo-market.mjs';
 import { reviewDraft } from './draft-review.mjs';
-import { fresh, live, snapshot, scopeNote } from './snapshot.mjs';
+import { scopeNote } from './snapshot.mjs';
 import { outward } from './locations.mjs';
 import {
   places,
   label,
-  feedback,
-  canonical,
   money,
   billsText,
   advertStates,
   kindNames,
   findPlace,
   match,
-  contactQuestions,
-  contactReplies,
-  plans,
-  limits,
 } from './domain.mjs';
 import {
   e,
@@ -26,13 +20,11 @@ import {
   hero,
   landing,
   locationField,
-  placePhoto,
   searchForm,
   dateMarkup,
   navigationLinks,
 } from './shell.mjs';
-import { requestMarketplace as api } from './client-api.mjs';
-import { advertEditor, chooseAdvert, rememberDraft, takeDraft } from './advert-editor.mjs';
+import { advertEditor, chooseAdvert } from './advert-editor.mjs';
 const main = document.querySelector('#content'),
   dialog = document.querySelector('#panel'),
   panel = document.querySelector('#panel-body'),
@@ -50,42 +42,15 @@ const stickySizes = new ResizeObserver((entries) => {
 stickySizes.observe(header);
 const dropdown = nav.querySelector('.nav-dropdown');
 const desktopMenu = nav.querySelector('.nav-desktop-menu');
-const mirror = document.querySelector('meta[name=rental-host]')?.content === 'netlify';
-const state = {
-  ads: [],
-  adsLoading: true,
-  loadError: false,
-  view: 'home',
-  sessionLoading: !mirror,
-  sessionError: false,
-  session: { signedIn: false, reviewer: false, stripe: false },
-  role: 'renter',
-  coupon: null,
-  paidPasses: [],
-};
-const store = {
-  read(k, alt) {
-    try {
-      return JSON.parse(localStorage.getItem('lm-' + k)) ?? alt;
-    } catch {
-      return alt;
-    }
-  },
-  write(k, v) {
-    try {
-      localStorage.setItem('lm-' + k, JSON.stringify(v));
-      return true;
-    } catch {
-      return false;
-    }
-  },
-};
-let saved = store.read('places', []);
-if (!Array.isArray(saved)) saved = [];
-let searches = store.read('searches', []);
-searches = Array.isArray(searches)
-  ? searches.filter((key) => typeof key === 'string' && /^\/\?view=(search|community|wanted)(&|$)/.test(key))
-  : [];
+const demo = createDemo();
+const state = { view: 'home' };
+let feed = demo.feed();
+const readFeed = () => demo.feed();
+function storageNotice() {
+  document.querySelector('#storage-note').textContent = demo.persistent
+    ? 'Changes stay in this tab.'
+    : 'Storage unavailable. Changes last until reload.';
+}
 const draftState = { offer: { ad: {}, step: 0 }, wanted: { ad: {}, step: 0 } };
 const param = (key) => new URLSearchParams(location.search).get(key);
 const mode = () => (['wanted', 'offer'].includes(param('mode')) ? param('mode') : '');
@@ -110,119 +75,45 @@ function modal(title, content, variant = '') {
 function leave() {
   if (dialog.open) dialog.close();
 }
-const heroImages = {
-  plans: { src: '/market/photos/daylight-lounge.webp', width: 1280, height: 853, position: '50% 56%' },
-};
-
 function heading(title, description, image) {
   return hero({ title, description, image, action: { label: 'Home', view: 'home' } });
 }
 const opts = (list, current = '') =>
   list.map((s) => '<option ' + (s === current ? 'selected' : '') + '>' + e(s) + '</option>').join('');
-const external = (url, title) =>
-  '<a class="btn outline small" target="_blank" rel="noopener noreferrer" href="' +
-  e(url) +
-  '">' +
-  e(title) +
-  ' ' +
-  icon('external', 16) +
-  '</a>';
 const fm = (el) => Object.fromEntries(new FormData(el));
 const buttons = (id, field, text, cls = 'outline') =>
   '<button class="btn ' + cls + '" ' + field + '="' + e(id) + '">' + e(text) + '</button>';
-async function loadSession() {
-  if (mirror) return;
-  state.sessionLoading = true;
-  const before = state.session;
-  try {
-    const current = await api('session');
-    if (current.signedIn !== before.signedIn || current.reviewer !== before.reviewer) assistant?.reset();
-    state.session = current;
-    state.sessionError = false;
-  } catch {
-    state.sessionError = true;
-    state.session = { signedIn: false, reviewer: false, stripe: false };
-  } finally {
-    state.sessionLoading = false;
-  }
-}
-let adsRequest;
-let sessionRequest;
-const sessionViews = ['account', 'messages', 'review', 'advert', 'post', 'plans'];
-const accountTitles = { account: 'Your account', messages: 'Messages', review: 'Review adverts' };
-let feed, reading, lastRead, expiryTimer;
-function expireRows() {
-  clearTimeout(expiryTimer);
-  state.ads = feed ? live(feed) : [];
-  if (!state.ads.length) return;
-  const cutoff = Math.min(...state.ads.map((a) => a.expires));
-  const delay = (cutoff - feed.serverNow) * 1000 - (performance.now() - feed.tick);
-  expiryTimer = setTimeout(
-    () => {
-      expireRows();
-      refreshResults();
-    },
-    Math.max(1, Math.min(2147483647, delay + 10))
-  );
-}
-async function loadAds() {
-  if (reading) return reading;
-  state.adsLoading = true;
-  reading = (async () => {
-    try {
-      const start = performance.now();
-      feed = snapshot(await api('homes', undefined, { timeoutMs: 3400 }), start);
-      lastRead = Date.now();
-      state.loadError = false;
-    } catch {
-      feed = null;
-      state.loadError = true;
-    } finally {
-      expireRows();
-      state.adsLoading = false;
-      reading = null;
-    }
-    return feed;
-  })();
-  return reading;
-}
-async function readFeed() {
-  if (fresh(feed)) {
-    expireRows();
-    return feed;
-  }
-  adsRequest = loadAds().then((result) => {
-    refreshResults();
-    return result;
-  });
-  return adsRequest;
-}
-function sessionNotice() {
-  if (state.sessionLoading) return '<p class="empty" role="status">Checking your account…</p>';
-  if (state.sessionError)
-    return '<p class="empty" role="alert">We couldn’t check if you’re signed in. <button class="link-button" data-refresh>Try again</button></p>';
-  return '';
-}
 const urlFor = (view, filters = {}) => {
   const p = new URLSearchParams();
   if (view !== 'home') p.set('view', view);
   for (const [k, v] of Object.entries(filters)) if (v && v !== 'any') p.set(k, String(v));
   return '/' + (p.size ? '?' + p : '');
 };
-// The shared Sites and Netlify client owns its query-string routes.
-history.replaceState({ ...history.state, letmallow: true }, '');
+// Keep entered filters in the history entry, out of the URL and reload requests.
+// A reset rotates the session so Back cannot restore a previous demo's filters.
+function markEntry() {
+  if (history.state?.demo && history.state.demo !== demo.session)
+    history.replaceState({ letmallow: true, demo: demo.session }, '', '/');
+  else history.replaceState({ ...history.state, letmallow: true, demo: demo.session }, '');
+}
+markEntry();
 function go(view, filters = {}) {
   leave();
-  history.replaceState({ ...history.state, letmallow: true, map: prefersMap, y: window.scrollY }, '');
-  if (!browseViews.includes(view)) prefersMap = false;
-  history.pushState({ letmallow: true, from: state.view }, '', urlFor(view, filters));
+  history.replaceState({ ...history.state, map: prefersMap, y: window.scrollY }, '');
+  const browsing = browseViews.includes(view);
+  if (!browsing) prefersMap = false;
+  const criteria = browsing ? urlFor(view, filters).slice(1) : undefined;
+  history.pushState(
+    { letmallow: true, demo: demo.session, from: state.view, criteria },
+    '', urlFor(view, browsing ? {} : filters)
+  );
   render();
   window.scrollTo(0, 0);
   main.focus({ preventScroll: true });
 }
 function reflectSaved() {
   document.querySelectorAll('[data-save]').forEach((b) => {
-    const on = saved.includes(b.dataset.save);
+    const on = demo.saved('places').includes(b.dataset.save);
     b.setAttribute('aria-pressed', String(on));
     const p = places.find((x) => x.id === b.dataset.save);
     b.setAttribute(
@@ -231,7 +122,7 @@ function reflectSaved() {
     );
   });
 }
-function filters(query = location.search) {
+function filters(query = history.state?.criteria ?? location.search) {
   const p = new URLSearchParams(query);
   const amount = (name) => Math.min(100000, Math.max(0, Math.round(Number(p.get(name)) || 0)));
   const bills = p.get('bills'),
@@ -270,8 +161,10 @@ function resultFilters(view) {
 }
 const searchKey = () => urlFor(state.view, resultFilters(state.view));
 function savedPage() {
-  const arr = places.filter((p) => saved.includes(p.id));
-  const rows = searches
+  const areas = demo.saved('places'), favourites = demo.saved('homes');
+  const arr = places.filter((p) => areas.includes(p.id));
+  const homes = feed.ads.filter((a) => a.kind !== 'wanted' && favourites.includes(a.id));
+  const rows = demo.saved('searches')
     .map((key, i) => {
       const f = filters(key.split('?')[1]);
       const description = [
@@ -288,30 +181,32 @@ function savedPage() {
     })
     .join('');
   return (
-    heading('Saved', 'These areas and searches are saved in this browser.') +
+    heading('Saved', 'Saved homes, areas and searches are shared by both sample profiles in this tab.') +
     `
+    <h2 class="results-head">Homes</h2>
+    ${homes.length ? `<div class="result-grid">${adRows(homes)}</div>` : '<p class="empty">Choose “Save home” on any sample property. <button class="link-button" data-nav="home">Find a home</button></p>'}
     <h2 class="results-head">Searches</h2><div class="rows">${rows || '<div class="empty">Select “Save search” on a results page to keep your filters. <button class="link-button" data-nav="home">Find a home</button></div>'}</div>
     <h2 class="results-head">Areas</h2>${arr.length ? `<div class="grid">${arr.map((p) => card(p)).join('')}</div>` : '<div class="empty">Use the heart on an area to save it here. <button class="link-button" data-nav="areas">Browse areas</button></div>'}`
   );
 }
 function guide() {
   return (
-    heading('How LetMallow works', 'Search and post for free across England and Wales during the alpha.') +
+    heading('How LetMallow works', 'Explore a fictional marketplace for England and Wales, including islands.') +
     `
   <div class="split guide">
     <article class="box stack"><h2>${icon('home', 25)} For renters</h2>
       <h3>Search for a home</h3><p>Choose an area, a home type and a monthly budget. Ask LetMallow can suggest filters from your own words. You can change them before searching.</p>
-      <h3>Save or enquire</h3><p>Save a search in this browser or sign in to contact an advertiser for free. You can also post a wanted advert so landlords can find you.</p>
+      <h3>Save or enquire</h3><p>Try BS30 with a £900 monthly limit. Save a home or search, then try an enquiry as Alex. Switch to Sam in Messages to reply.</p>
       <div class="actions"><button class="btn primary" data-nav="home">Find a home</button><button class="link-button" data-nav="post" data-mode="wanted">Post a wanted advert</button></div>
     </article>
     <article class="box stack"><h2>${icon('users', 25)} For landlords</h2>
-      <h3>List your property</h3><p>Describe your room, flat or house and set the rent. Preview the advert and sign in to submit it. We check each advert before publication.</p>
-      <h3>Find tenants</h3><p>Browse wanted adverts by area and minimum budget. Manage your advert in your account and reply to enquiries in Messages.</p>
+      <h3>List your property</h3><p>Describe a fictional home and set the rent. Preview the advert and submit it to the local queue. Check its status under Sam’s sample account.</p>
+      <h3>Find tenants</h3><p>Browse wanted adverts by area and minimum budget. Try Bristol with a minimum of £900. Enquire as Sam, then switch to Alex in Messages.</p>
       <div class="actions"><button class="btn primary" data-nav="landlords">Find tenants</button><button class="link-button" data-nav="post" data-mode="offer">List a property</button></div>
     </article>
   </div><section class="box stack"><h3>Where do the adverts come from?</h3>
-  <p>Community adverts are posted directly on LetMallow. We also link to searches on other rental websites. Check prices and availability with each provider.</p>
-  <div class="actions"><button class="link-button" data-nav="community">Community adverts</button><button class="link-button" data-nav="privacy">Privacy and safety</button><button class="link-button" data-nav="plans">Try membership plans</button></div></section>`
+  <p>All homes, wanted adverts, profiles and messages are fictional. Photos show examples. Nothing is published or sent to anyone. Reset demo restores the starting examples.</p>
+  <div class="actions"><button class="link-button" data-nav="community">Demo adverts</button><button class="link-button" data-nav="privacy">Privacy and safety</button></div></section>`
   );
 }
 
@@ -322,14 +217,14 @@ function resultToolbar(filter) {
     Number(!!(filter.max || filter.min)) +
     Number(filter.bills !== 'any') +
     Number(!!filter.nation);
-  const collected = searches.includes(searchKey());
+  const collected = demo.saved('searches').includes(searchKey());
   const price = filter.min
     ? 'From ' + money(filter.min)
     : filter.max
       ? 'Up to ' + money(filter.max)
       : 'Any budget';
   return `<div class="result-toolbar">
-    <form id="result-search" role="search">
+    <form id="result-search" method="dialog" role="search">
       ${locationField('result-search')}
       <button class="btn primary" type="submit" aria-label="Search">${icon('search', 20)}<span>Search</span></button>
     </form>
@@ -343,18 +238,16 @@ function resultToolbar(filter) {
   </div>`;
 }
 
-function resultCard({ title, label: subtitle, description, place, action, location }) {
-  const thumbnail = place
-    ? placePhoto(
-        place,
-        '(min-width: 1440px) 360px, (min-width: 1024px) 160px, (min-width: 768px) 46vw, (min-width: 640px) 190px, 96vw',
-        ''
-      )
-    : icon('home', 24);
-  return `<article class="result-card${location ? ' local-ad' : ''}">
-    ${location ? '' : `<div class="result-media"${place ? '' : ' aria-hidden="true"'}>${thumbnail}</div>`}
+function saveHomeButton(id) {
+  const on = demo.saved('homes').includes(id);
+  return `<button type="button" class="btn outline small" data-save-home="${e(id)}" aria-pressed="${on}">
+    ${icon('heart', 18)} <span>${on ? 'Remove saved home' : 'Save home'}</span></button>`;
+}
+
+function resultCard({ title, label, description, action }) {
+  return `<article class="result-card local-ad">
     <div class="result-card-content">
-      <p class="eyebrow">${location ? icon('pin', 16) + ' ' : ''}${e(subtitle)}</p>
+      <p class="eyebrow">${icon('pin', 16)} ${e(label)}</p>
       <h3>${e(title)}</h3>
       <div>${description}</div>
       <div class="actions">${action}</div>
@@ -362,69 +255,20 @@ function resultCard({ title, label: subtitle, description, place, action, locati
   </article>`;
 }
 
-function providerRows(filter) {
-  const place = findPlace(filter.area);
-  if (filter.kind === 'wanted') {
-    return resultCard({
-      title: 'Find people looking for a room',
-      label: 'SpareRoom',
-      place,
-      description: '<p>Choose “Rooms wanted” and enter the area you want to search.</p>',
-      action: external('https://www.spareroom.co.uk/flatshare/search.pl', 'Search on SpareRoom'),
-    });
-  }
-  if (!place) {
-    return resultCard({
-      title: 'Search on rental websites',
-      label: 'External searches',
-      description:
-        '<p>Enter ' +
-        (filter.area ? '<strong>' + e(filter.area) + '</strong>' : 'your town, island or postcode') +
-        ' on the rental website.</p>',
-      action:
-        external('https://www.spareroom.co.uk/flatshare/search.pl', 'SpareRoom') +
-        external('https://www.openrent.co.uk/', 'OpenRent'),
-    });
-  }
-  if (filter.kind === 'any') {
-    return `<article class="provider-list">
-      <div class="area-banner">${placePhoto(place, '(min-width: 1024px) 48vw, 94vw', '')}<h3>${e(label(place))}</h3></div>
-      ${['room', 'flat', 'house']
-        .map((type) => {
-          const source = place[type + 's'];
-          return `<div><strong>${kindNames[type]}</strong>${external(source.url, source.provider)}</div>`;
-        })
-        .join('')}
-    </article>`;
-  }
-  const type = filter.kind;
-  const source = place[type + 's'];
-  return resultCard({
-    title: kindNames[type] + ' in ' + label(place),
-    label: source.provider,
-    place,
-    description: '<p>Browse current adverts on ' + e(source.provider) + '.</p>',
-    action: external(source.url, 'View adverts'),
-  });
-}
-
 function matchingAdverts(view) {
   const filter = resultFilters(view);
   if (view === 'community' && filter.kind === 'any') {
-    return state.ads.filter((ad) => match(ad, { ...filter, kind: ad.kind }));
+    return feed.ads.filter((ad) => match(ad, { ...filter, kind: ad.kind }));
   }
-  return state.ads.filter((ad) => match(ad, filter));
+  return feed.ads.filter((ad) => match(ad, filter));
 }
 
 function adRows(ads) {
-  if (state.adsLoading) return '<p class="empty" role="status">Loading community adverts…</p>';
-  if (state.loadError)
-    return '<div class="empty" role="alert">We couldn’t load community adverts. <button class="link-button" data-refresh>Try again</button></div>';
   if (!ads.length) {
     const tenants = state.view === 'wanted';
     return `<div class="empty stack">
-      <h3>${tenants ? 'No matching wanted adverts yet' : 'No matching community adverts yet'}</h3>
-      <p>${tenants ? 'List your property so renters can contact you.' : 'Try a wider search or post what you’re looking for.'}</p>
+      <h3>${tenants ? 'No matching sample budgets' : 'No matching demo adverts'}</h3>
+      <p>${tenants ? 'Try a lower minimum budget or draft a property advert.' : 'Try a wider search or post what you’re looking for.'}</p>
       <div class="actions"><button class="btn outline small" data-nav="post" data-use-search data-mode="${tenants ? 'offer' : 'wanted'}">${tenants ? 'List a property' : 'Post a wanted advert'}</button>
       <button class="link-button" data-filter="all">Change filters</button></div>
     </div>`;
@@ -434,13 +278,13 @@ function adRows(ads) {
       resultCard({
         title: ad.title,
         label: ad.area + ' · ' + (kindNames[ad.kind] || 'Advert'),
-        location: true,
         description: `<p class="ad-price">${ad.kind === 'wanted' ? 'Budget of ' : ''}<strong>${money(ad.rent)}</strong> a month</p>
       <p>${e(billsText[ad.bills] || 'Bills to confirm')}</p>
-      <p class="muted">${icon('shield', 16)} Reviewed by LetMallow</p>`,
+      <p class="muted">${icon('shield', 16)} Fictional advert</p>`,
         action:
           buttons(ad.id, 'data-ad', 'View advert', 'primary') +
-          (enabled && ad.kind !== 'wanted'
+          (ad.kind === 'wanted' ? '' : saveHomeButton(ad.id)) +
+          (enabled && state.view !== 'saved' && ad.kind !== 'wanted'
             ? `<label class="check"><input type="checkbox" data-pick="${e(ad.id)}" ${assistant?.controller.selected.has(ad.id) ? 'checked' : ''}> Compare</label>`
             : ''),
       })
@@ -460,12 +304,13 @@ function resultPage(view) {
   const wanted = view === 'wanted';
   const scope = filter.area ? ' in ' + filter.area : '';
   const title = community
-    ? 'Community adverts' + scope
+    ? 'Demo adverts' + scope
     : wanted
       ? 'Wanted adverts' + scope
       : scope
         ? 'Rentals' + scope
         : 'Homes to rent';
+  const matches = matchingAdverts(view);
   const summary = [
     wanted
       ? 'People looking for a home'
@@ -494,24 +339,15 @@ function resultPage(view) {
     <div class="result-layout">
       <section class="result-feed" aria-label="Search results" id="result-feed" tabindex="0">
         <div class="result-group">
-          <h2>${wanted ? 'People looking to rent' : 'Community adverts'}</h2>
+          <h2>${matches.length} matching ${matches.length === 1 ? 'advert' : 'adverts'}</h2>
           <p class="muted" id="feed-note">${e(scopeNote(feed))}</p>
-          <p>${e(assistant?.controller.basis)}</p>
+          ${assistant?.controller.basis ? `<p>${e(assistant.controller.basis)}</p>` : ''}
           <div class="actions agent-bar"><button class="link-button" data-nav="smart">Ask LetMallow</button>
           ${wanted ? '' : '<button class="link-button" data-compare>Compare selected</button>'}
           ${assistant?.controller.canUndo ? '<button class="link-button" data-undo>Undo filters</button>' : ''}</div>
-          <div class="result-grid" id="community-results">${adRows(matchingAdverts(view))}</div>
+          <div class="result-grid" id="community-results">${adRows(matches)}</div>
           ${community ? '<button class="btn primary" data-nav="post">Post an advert</button>' : ''}
         </div>
-        ${
-          community
-            ? ''
-            : `<details class="result-group">
-          <summary>Search other rental websites</summary>
-          <p>Check your filters again on the provider’s website. ${filter.max || filter.min ? 'Set your budget again on the provider’s site and check availability.' : 'Check prices and availability on the provider’s site.'}</p>
-          <div class="result-grid">${providerRows(filter)}</div>
-        </details>`
-        }
       </section>
       <section class="result-map" id="result-map" aria-labelledby="map-heading" tabindex="-1" hidden>
         <h2 id="map-heading">Explore the map</h2>
@@ -524,10 +360,7 @@ function resultPage(view) {
 }
 
 function updateMap() {
-  rentalMap?.update(resultFilters(state.view), matchingAdverts(state.view), state.view, {
-    loading: state.adsLoading,
-    failed: state.loadError,
-  });
+  rentalMap?.update(resultFilters(state.view), matchingAdverts(state.view), state.view, {});
 }
 
 async function mountMap(container) {
@@ -564,131 +397,19 @@ function setResultView() {
 }
 splitView.addEventListener('change', setResultView);
 
-function refreshResults() {
-  const list = main.querySelector('#community-results');
-  if (!list) {
-    if (state.view === 'advert') render();
-    return;
-  }
-  main.querySelector('#feed-note').textContent = scopeNote(feed);
-  list.innerHTML = adRows(matchingAdverts(state.view));
-  updateMap();
-}
-
-function safePlanState(role) {
-  const d = store.read('sim-' + role, {});
-  const verified = state.paidPasses.filter((x) => x.expires > Date.now() / 1000);
-  return {
-    plus: !!d.plus || verified.some((x) => x.product === role),
-    used: Math.max(0, Number(d.used) || 0),
-    extra: Math.max(verified.some((x) => x.product === 'extra') ? 1 : 0, Math.min(1, Number(d.extra) || 0)),
-    early: !!d.early,
-    wanted: Math.max(0, Number(d.wanted) || 0),
-  };
-}
-function planPage() {
-  const role = state.role,
-    l = role === 'landlord',
-    s = safePlanState(role),
-    max = limits(role, s.plus),
-    free = l
-      ? ['1 active advert', 'Manage your advert', 'Receive enquiries']
-      : ['3 replies to test adverts every 30 days', '1 wanted advert for 30 days', 'Search and save areas'];
-  const plus = l
-    ? ['5 active adverts', 'See how many replies each advert gets', 'Try an extra advert separately']
-    : [
-        '30 replies to test adverts every 30 days',
-        'Reply to test adverts before they open to everyone',
-        '3 wanted adverts for 30 days',
-      ];
-  return (
-    heading(
-      'Membership plans',
-      'Posting and sending enquiries are free during alpha. Try the proposed 30-day plans below.',
-      heroImages.plans
-    ) +
-    '<div class="role-tabs" aria-label="Choose renter or landlord"><button data-role="renter" aria-pressed="' +
-    !l +
-    '">Renter</button><button data-role="landlord" aria-pressed="' +
-    l +
-    '">Landlord</button></div><div class="split">' +
-    [
-      ['Free', 0, free, false],
-      [plans[role].name, plans[role].amount / 100, plus, true],
-    ]
-      .map(
-        ([t, n, items, isPlus]) =>
-          '<article class="box plan"><h3>' +
-          t +
-          '</h3><b>' +
-          money(n) +
-          ' <small class="muted">' +
-          (n ? 'for 30 days in test mode' : '') +
-          '</small></b><ul>' +
-          items.map((x) => '<li>' + x + '</li>').join('') +
-          '</ul><div class="actions"><button class="btn ' +
-          (isPlus ? 'primary' : 'outline') +
-          '" data-sim="' +
-          (isPlus ? 'plus' : 'free') +
-          '">Try ' +
-          (isPlus ? t : 'the free plan') +
-          '</button></div></article>'
-      )
-      .join('') +
-    '</div><h2 class="results-head">Try a plan</h2><div class="box stack"><b>' +
-    e(s.plus ? plans[role].name : 'Free') +
-    ' test plan</b><p>' +
-    (l
-      ? 'Adverts posted: ' + s.used + ' of ' + (max.ads + s.extra) + '.'
-      : s.used +
-        ' of ' +
-        max.responses +
-        ' test replies used. Wanted adverts: ' +
-        s.wanted +
-        ' of ' +
-        max.wanted +
-        '.') +
-    '</p><div class="actions">' +
-    (l
-      ? '<button class="btn outline small" data-sim="use">Post test advert</button><button class="btn outline small" data-sim="extra">Try one extra advert (£3)</button>'
-      : '<button class="btn outline small" data-sim="use">Reply to a test advert</button><button class="btn outline small" data-sim="early">Try early access</button><button class="btn outline small" data-sim="wanted">Post test wanted advert</button>') +
-    '<button class="link-button" data-sim="reset">Reset</button></div>' +
-    (l && s.plus
-      ? '<p>' + s.used + (s.used === 1 ? ' advert' : ' adverts') + ' posted in this test.</p>'
-      : '') +
-    '</div><div class="box stack payment-box"><h3>Stripe test checkout</h3><p>' +
-    (mirror
-      ? 'Open LetMallow to see whether Stripe test checkout is available.'
-      : state.sessionLoading
-        ? 'Checking test checkout availability…'
-        : state.sessionError
-          ? 'We couldn’t check whether Stripe test checkout is available. Reload the page to try again.'
-          : state.session.stripe
-            ? 'Use Stripe test card details. You won’t be charged.'
-            : 'Stripe test checkout is unavailable. You can still try the plans above without entering payment details.') +
-    '</p>' +
-    (mirror
-      ? '<p><a class="btn outline" target="_top" href="' +
-        canonical +
-        '/?view=plans">Continue to LetMallow</a></p>'
-      : state.session.stripe
-        ? '<div class="actions"><button class="btn outline" data-pay="' +
-          role +
-          '">Open Stripe test checkout</button>' +
-          (l ? '<button class="btn outline" data-pay="extra">Test extra advert</button>' : '') +
-          '</div>'
-        : '') +
-    '</div>'
-  );
-}
 function privacy() {
-  return (
-    heading(
-      'Privacy and safety',
-      'Codewave Studio operates the LetMallow alpha for residential rentals in England and Wales.'
-    ) +
-    `<div class="stack"><section class="box"><h3>Browsing and smart search</h3><p>Ask LetMallow processes your question on this device. It forgets its filters and selection after 15 minutes of inactivity. Start again clears assistance separately. Applying filters can put country, area, type, bills and price in browser history. Avoid entering an address or personal circumstances. This browser stores saved areas, searches and plan choices. When you sign in from a preview, your draft is kept in this tab for the return trip and can be restored within 30 minutes. Open Saved to remove areas and searches or reset the test plan on the Plans page.</p></section><section class="box"><h3>Adverts, enquiries and account data</h3><p>When you sign in, ChatGPT shares an account ID and email address. We use the ID to link your adverts and enquiries to your account and manage access. We use your email to check if you can review adverts. Advert text becomes public only after review. Only reviewers can see private evidence links. When replying, you can choose to share your sign-in email with the person who contacted you to arrange a viewing. To remove your email from their inbox, reply again and leave the box unticked. They may have already copied it. Use a town or island rather than an exact address.</p><p>We process account records to provide the service you request and carry out safety checks in the legitimate interests of users and the studio. Adverts are listed for up to 30 days from submission. Adverts disappear from public results as soon as they expire. When someone submits an advert, the service can remove adverts that expired more than 30 days ago and enquiries more than 60 days old. Withdrawing an advert removes it and its enquiries. You can delete your LetMallow records from your account.</p></section><section class="box"><h3>Providers and your choices</h3><p>ChatGPT Sites hosts your account and its current database. The Netlify site uses the same account service. Other rental websites run their own searches. Tally processes feedback or reports you choose to submit. Stripe receives a checkout request only when you use its connected test checkout. No advert text is sent to an AI provider.</p><p>For access, correction, removal, restriction, objection or questions about transfers and safeguards, contact Codewave Studio through the feedback form or <a href="${backup}">email support</a>. You can also complain to the UK Information Commissioner. Avoid sending identity documents or bank details.</p><div class="actions">${external(feedback, 'Contact the studio')}${external('https://ico.org.uk/make-a-complaint/', 'Complain to the ICO')}</div></section><section class="box"><h3>Report a concern</h3><p>Report suspicious adverts with their reference. The studio can remove an advert during investigation. Check that the advertiser has permission to let the home and view it before sending money. LetMallow does not collect rent, deposits or holding payments.</p>${external(feedback, 'Report an advert')}</section></div>`
-  );
+  return heading('Privacy and safety', 'This is a simulation. Please use fictional details only.') +
+    `<div class="stack">
+      <section class="box stack"><h2>What stays in this tab</h2>
+        <p>Search, drafting and assistance run here. Applied filters can remain in browser history. Unsubmitted drafts and questions disappear on reload.</p>
+        <p>Where tab storage is available, saved items, sample profiles, messages and submitted adverts survive reloads. If storage is blocked, changes last until reload.</p></section>
+      <section class="box stack"><h2>Starting again</h2>
+        <p>Reset demo restores the original examples and clears your demo changes. It leaves other browser data alone. It cannot erase your browser history.</p>
+        <button class="link-button" data-reset-demo>Reset demo</button></section>
+      <section class="box stack"><h2>Fictional records</h2>
+        <p>Nothing is sent to an advertiser, support team or reviewer. Do not use real contact information, private documents, a full address or payment details.</p>
+        <p>Official information links in Ask LetMallow open separate websites when you choose them.</p></section>
+    </div>`;
 }
 function reflectNav(view) {
   for (const button of nav.querySelectorAll('[data-nav]:not([data-nav="menu"])')) {
@@ -699,17 +420,13 @@ function reflectNav(view) {
 }
 let renderID = 0;
 function render() {
-  queueRevision++;
-  if (assistant && state.view === 'review') assistant.reset();
+  storageNotice();
+  feed = demo.feed();
   const view = new URLSearchParams(location.search).get('view') || 'home';
   state.view = view;
   const id = ++renderID;
   let html = '';
   if (browseViews.includes(view)) {
-    if (!fresh(feed) && !reading) {
-      state.adsLoading = true;
-      adsRequest = null;
-    }
     assistant?.controller.sync(resultFilters(view));
     html = resultPage(view);
   } else if (view === 'areas') {
@@ -724,16 +441,11 @@ function render() {
       '</div>';
   } else if (view === 'guide') html = guide();
   else if (view === 'saved') html = savedPage();
-  else if (view === 'plans') html = planPage();
   else if (view === 'privacy') html = privacy();
   else if (view === 'advert') html = details(new URLSearchParams(location.search).get('id'));
   else if (view === 'post') html = postPage();
-  else if (Object.hasOwn(accountTitles, view)) {
-    html =
-      heading(accountTitles[view]) +
-      (state.session.signedIn ? '<p class="empty" role="status">Loading your account…</p>' : signIn(view));
-    if (state.session.signedIn) loadAccount(view, id);
-  } else if (id === 1 && main.firstElementChild) html = null;
+  else if (view === 'account' || view === 'messages') html = accountPage(view);
+  else if (id === 1 && main.firstElementChild) html = null;
   else html = landing(letting());
   rentalMap?.destroy();
   rentalMap = undefined;
@@ -744,52 +456,12 @@ function render() {
   if (stickyToolbar) stickySizes.observe(stickyToolbar);
   reflectSaved();
   reflectNav(view);
-  document.title = (main.querySelector('h1')?.textContent || 'Find a home') + ' · LetMallow';
+  document.title = (main.querySelector('h1')?.textContent || 'Find a home') + ' · LetMallow demo';
 
   if (browseViews.includes(view)) {
     main.querySelector('#result-search').elements.area.value = resultFilters(view).area;
     setResultView();
   }
-  if ((browseViews.includes(view) || view === 'advert') && !adsRequest) {
-    adsRequest = loadAds().then(refreshResults);
-  }
-  if (!mirror && sessionViews.includes(view) && !sessionRequest) {
-    sessionRequest = loadSession().then(() => {
-      if (
-        sessionViews.includes(state.view) &&
-        (state.view !== 'post' || (mode() && draftState[mode()].step === 2))
-      )
-        render();
-      if (!state.session.signedIn || state.view !== 'plans') return;
-      api('account')
-        .then((out) => {
-          state.paidPasses = out.passes || [];
-          if (state.view === 'plans') render();
-        })
-        .catch(() => {});
-      const checkout = new URLSearchParams(location.search).get('checkout');
-      if (checkout === 'return')
-        say('Your test pass will appear in your account once Stripe confirms the test payment.');
-      if (checkout === 'cancel') say('You cancelled Stripe test checkout.');
-    });
-  }
-}
-function signIn(view) {
-  const pending = sessionNotice();
-  if (pending) return pending;
-  const path = urlFor(view);
-  const destination = mirror
-    ? canonical + path
-    : '/signin-with-chatgpt?return_to=' + encodeURIComponent(path);
-  return (
-    '<div class="box stack"><h3>' +
-    (mirror ? 'Open your LetMallow account' : 'Sign in to your account') +
-    '</h3><p>You can browse without an account. Sign in with ChatGPT to post or withdraw an advert, or to send and reply to enquiries.</p><div><a class="btn primary" target="_top" href="' +
-    e(destination) +
-    '">' +
-    (mirror ? 'Continue to LetMallow' : 'Sign in with ChatGPT') +
-    '</a></div></div>'
-  );
 }
 function postPage() {
   const type = mode();
@@ -797,34 +469,15 @@ function postPage() {
     return (
       heading(
         'Post an advert',
-        'Choose the type of advert you’d like to create. Both are free during the alpha.'
+        'Use fictional details only. No advert will be published.'
       ) + chooseAdvert()
     );
-  const path = urlFor('post', { mode: type });
   const intro = hero({
     title: type === 'wanted' ? 'Post a wanted advert' : 'List a property',
     action: { label: 'Post an advert', view: 'post' },
   });
-  if (mirror && draftState[type].step === 2)
-    return (
-      intro +
-      advertEditor(type, draftState[type].ad, 2, { signedIn: false, pending: '<p>Preview only</p>' }) +
-      `<div class="box stack"><p>Copy your draft before continuing. Submissions use the main LetMallow site. Your draft won’t be sent automatically.</p><div><a class="btn primary" target="_top" href="${canonical}${e(path)}">Continue to LetMallow</a></div></div>`
-    );
   const draft = draftState[type];
-  const restored = takeDraft(type);
-  if (restored) {
-    draft.ad = restored;
-    draft.step = 2;
-  }
-  return (
-    intro +
-    advertEditor(type, draft.ad, draft.step, {
-      signedIn: state.session.signedIn,
-      signInUrl: '/signin-with-chatgpt?return_to=' + encodeURIComponent(path),
-      pending: sessionNotice(),
-    })
-  );
+  return intro + advertEditor(type, draft.ad, draft.step);
 }
 function changeStep(step) {
   draftState[mode()].step = step;
@@ -836,7 +489,7 @@ function changeStep(step) {
 }
 function updateDraft(form) {
   const fields = fm(form);
-  delete fields.authority;
+  delete fields.fictional;
   Object.assign(draftState[mode()].ad, fields);
 }
 main.addEventListener('input', (event) => {
@@ -847,134 +500,42 @@ main.addEventListener('input', (event) => {
     f.querySelector('#char-count').textContent = event.target.value.length + ' / 1,200';
   f.querySelector('.error').textContent = '';
 });
-main.addEventListener('click', (event) => {
-  if (event.target.closest('[data-resume]') && !rememberDraft(mode(), draftState[mode()].ad)) {
-    event.preventDefault();
-    modal(
-      'Save your draft first',
-      '<p>This browser can’t keep your draft while you sign in. Copy your text first or enable session storage.</p>' +
-        signIn('account')
-    );
-  }
-});
-
-async function loadAccount(view, id) {
-  try {
-    const out = await api(view === 'review' ? 'queue' : 'account');
-    if (id !== renderID) return;
-    if (view === 'review') {
-      if (!state.session.reviewer || !Array.isArray(out.ads)) throw Error('Review access unavailable.');
-      main.innerHTML =
-        heading(
-          'Review adverts',
-          'Check evidence of authority and material terms before making a decision.'
-        ) + reviewPage(out.ads);
-      main.querySelectorAll('[data-row]').forEach((row) =>
-        row.addEventListener('toggle', () => {
-          if (!row.open) {
-            row.querySelector('[data-advice]').replaceChildren();
-            queueRevision++;
-          }
-        })
-      );
-      return;
-    }
-    const message = (m, canReply) =>
-      '<div class="box stack"><h3>' +
-      e(m.title) +
-      '</h3><p>' +
-      e(m.question) +
-      '</p><b>' +
-      e(m.answer || 'Awaiting a reply') +
-      '</b>' +
-      (m.contact
-        ? canReply
-          ? '<small>You shared your email with the person who sent this enquiry.</small>'
-          : '<p>Contact the advertiser at <a href="mailto:' +
-            e(encodeURIComponent(m.contact)) +
-            '">' +
-            e(m.contact) +
-            '</a>.</p>'
-        : '') +
-      (canReply
-        ? `<button class="btn outline" data-answer="${e(m.id)}" ${m.question === contactQuestions[3] ? 'data-wanted-reply' : ''}>Reply</button>`
-        : '') +
-      '</div>';
-    const messages =
-      '<h2 class="results-head">' +
-      icon('message') +
-      ' Received enquiries</h2><div class="rows">' +
-      (out.inbox.map((m) => message(m, true)).join('') || '<p class="empty">No enquiries yet.</p>') +
-      '</div><h2 class="results-head">' +
-      icon('send') +
-      ' Sent enquiries</h2><div class="rows">' +
-      (out.sent.map((m) => message(m, false)).join('') ||
-        '<p class="empty">You haven’t sent any enquiries yet.</p>') +
-      '</div>';
-    if (view === 'messages') {
-      main.innerHTML = heading('Messages', 'Read and reply to enquiries about adverts.') + messages;
-      return;
-    }
-    main.innerHTML =
-      heading('Your account', 'Manage your adverts and see the enquiries you’ve sent and received.') +
-      '<div class="actions"><button class="btn primary" data-nav="post">Post an advert</button>' +
-      (out.reviewer ? '<button class="btn outline" data-nav="review">Review adverts</button>' : '') +
-      '<a class="link-button" target="_top" href="/signout-with-chatgpt?return_to=%2F">' +
-      icon('logOut', 16) +
-      ' Sign out</a></div><h2 class="results-head">' +
-      icon('home') +
-      ' Your adverts</h2><div class="rows">' +
-      (out.ads
-        .map(
-          (a) =>
-            '<div class="item"><div><small class="badge">' +
-            e(advertStates[a.expires <= Date.now() / 1000 ? 'expired' : a.status] || 'Status unavailable') +
-            '</small><h3>' +
-            e(a.title) +
-            '</h3><p>' +
-            icon('calendar', 16) +
-            ' Expires ' +
-            dateMarkup(a.expires) +
-            ' · ' +
-            e(a.area) +
-            '</p></div>' +
-            buttons(a.id, 'data-withdraw', 'Withdraw') +
-            '</div>'
-        )
-        .join('') || '<p class="empty">Adverts you submit will appear here.</p>') +
-      '</div>' +
-      messages +
-      (out.passes.length
-        ? '<h2 class="results-head">' +
-          icon('ticket') +
-          ' Stripe test passes</h2>' +
-          out.passes
-            .map((p) => '<p>' + e(plans[p.product]?.name) + ' · Expires ' + dateMarkup(p.expires) + '</p>')
-            .join('')
-        : '') +
-      '<button class="link-button danger" data-erase>Delete my LetMallow records</button>';
-  } catch (err) {
-    if (id === renderID)
-      main.innerHTML =
-        heading(accountTitles[view]) +
-        '<div class="empty" role="alert">' +
-        e(err.message) +
-        ' <button class="link-button" data-refresh>Try again</button></div>';
-  }
+function accountPage(view) {
+  const { ads, inbox, sent } = demo.account();
+  const role = demo.role;
+  const other = role === 'renter' ? 'landlord' : 'renter';
+  const messages = (items, received) => items.map((m) => `<article class="box stack">
+      <h3>${e(m.title)}</h3>
+      <p><strong>${received ? profiles[other] : profiles[role]}</strong> · ${e(m.question)}</p>
+      <p>${m.answer ? `<strong>${received ? profiles[role] : profiles[other]}</strong> · ${e(m.answer)}` : 'Awaiting a sample reply'}</p>
+      ${received ? buttons(m.id, 'data-answer', m.answer ? 'Change reply' : 'Reply') : ''}
+    </article>`).join('') || '<p class="empty">No enquiries yet.</p>';
+  const adverts = ads.map((ad) => `<article class="item box">
+    <div><span class="badge">${e(ad.expires <= Date.now() / 1000 ? advertStates.expired : ad.status === 'live' ? 'In demo search' : advertStates[ad.status])}</span>
+      <h3>${e(ad.title)}</h3><p>${e(ad.area)} · ${money(ad.rent)} a month</p>
+      <small>Reference ${e(ad.id)} · Expires ${dateMarkup(ad.expires)}</small></div>
+    ${buttons(ad.id, 'data-withdraw', 'Withdraw')}</article>`).join('');
+  return heading(view === 'messages' ? 'Messages' : 'Sample accounts',
+    'Switch sample profiles to see both sides. Messages and adverts stay in this tab.') +
+    `<div class="role-tabs" role="group" aria-label="Sample profile">
+      ${Object.entries(profiles).map(([key, name]) => `<button data-role="${key}" aria-pressed="${role === key}">${name} · ${key}</button>`).join('')}
+    </div>
+    ${view === 'messages' ? `
+      <button class="link-button" data-nav="account">View ${profiles[role]}’s adverts</button>
+      <h2 class="results-head">Received enquiries</h2><div class="rows">${messages(inbox, true)}</div>
+      <h2 class="results-head">Sent enquiries</h2><div class="rows">${messages(sent, false)}</div>` : `
+      <div class="actions"><button class="btn primary" data-nav="post" data-mode="${role === 'renter' ? 'wanted' : 'offer'}">${role === 'renter' ? 'Post a wanted advert' : 'List a property'}</button>
+      <button class="btn outline" data-nav="messages">Messages</button></div>
+      <h2 class="results-head">${profiles[role]}’s demo adverts</h2>
+      <div class="rows">${adverts || '<p class="empty">No sample adverts.</p>'}</div>`}`;
 }
 function details(id) {
-  if (state.adsLoading)
-    return heading('Opening advert') + '<p class="empty" role="status">Loading the advert…</p>';
-  if (state.loadError) return heading('We couldn’t load the advert') + adRows([]);
-  const a = state.ads.find((x) => x.id === id);
+  const a = feed.ads.find((x) => x.id === id);
   if (!a)
     return (
       heading('Advert unavailable', 'This advert may have expired or been withdrawn.') +
-      '<button class="btn outline" data-nav="community">Browse community adverts</button>'
+      '<button class="btn outline" data-nav="community">Browse demo adverts</button>'
     );
-  const dest = mirror
-    ? canonical + urlFor('advert', { id: a.id })
-    : '/signin-with-chatgpt?return_to=' + encodeURIComponent(urlFor('advert', { id: a.id }));
   const fromResults = browseViews.includes(history.state?.from);
   return (
     hero({
@@ -982,7 +543,7 @@ function details(id) {
       description: a.area + ' · ' + a.nation,
       action: fromResults
         ? { label: 'Back to results', view: 'return' }
-        : { label: 'Community adverts', view: 'community' },
+        : { label: 'Demo adverts', view: 'community' },
     }) +
     `<div class="advert-detail">
    <div class="detail-main">
@@ -997,17 +558,16 @@ function details(id) {
      <h2 id="enquiry-title">${a.kind === 'wanted' ? 'Rental budget' : 'Rent and bills'}</h2>
      <p class="ad-price">${a.kind === 'wanted' ? 'Budget of ' : ''}<strong>${money(a.rent)}</strong> a month</p>
      <p>${e(billsText[a.bills] || 'Bills to confirm')}</p>
-     <p class="muted">${icon('shield', 16)} Reviewed by LetMallow</p>
-     <div class="actions">${state.session.signedIn ? buttons(a.id, 'data-enquire', 'Send a free enquiry', 'primary') : `<a class="btn primary" target="_top" href="${e(dest)}">Sign in to enquire for free</a>`}
-     ${external(feedback, 'Report this advert')}</div>
+     <p class="muted">${icon('shield', 16)} Fictional advert</p>
+     <div class="actions">${buttons(a.id, 'data-enquire', 'Try an enquiry', 'primary')}
+       ${a.kind === 'wanted' ? '' : saveHomeButton(a.id)}</div>
    </aside>
  </div>`
   );
 }
 let enabled = agentEnabled,
   assistant,
-  loadingAgent,
-  queueRevision = 0;
+  loadingAgent;
 function disable() {
   enabled = false;
   assistant?.reset();
@@ -1063,176 +623,32 @@ async function openSmart(button, compare = false) {
   }
   agent.open(button, compare ? 'compare' : current ? 'search' : '', current);
 }
-async function staffCheck(button) {
-  if (mirror || !enabled || !state.session.reviewer || state.view !== 'review') return;
-  const revision = ++queueRevision;
-  const row = button.closest('[data-row]');
-  const target = row?.querySelector('[data-advice]') || main.querySelector('#source-health');
-  target.textContent = 'Rechecking access…';
-  try {
-    const [out, agent, { reviewProjection }, { cards }] = await Promise.all([
-      api('queue'),
-      assistance(),
-      import('./agent/tools.mjs'),
-      import('./agent/cards.mjs'),
-    ]);
-    if (!agent || !enabled || revision !== queueRevision || !target.isConnected || (row && !row.open)) return;
-    const context = { surface: 'review', authorised: true };
-    if (row) {
-      const record = out.ads.find((a) => a.id === row.dataset.row);
-      if (!record || record.status !== (row.querySelector('[data-approve]') ? 'pending' : 'live')) {
-        render();
-        return;
-      }
-      const result = agent.controller.call(
-        'review',
-        { selection: 'active-review-row' },
-        { ...context, row: reviewProjection(record) }
-      );
-      target.innerHTML = checklist(result);
-    } else target.innerHTML = health(agent.controller.call('sources', {}, context), cards, lastRead);
-  } catch {
-    if (revision === queueRevision) clearPrivate();
-  }
+function confirmAction(title, description, confirm) {
+  modal(title, `<p>${e(description)}</p>
+    <div class="actions dialog-actions"><button class="btn outline" data-close>Cancel</button>
+    <button class="btn danger" id="confirm-action">Confirm</button></div>`);
+  panel.querySelector('#confirm-action').onclick = () => {
+    try {
+      confirm();
+    } catch (err) {
+      panel.querySelector('.error').textContent = err.message;
+    }
+  };
 }
-function clearPrivate() {
-  queueRevision++;
-  renderID++;
+function resetDemo() {
+  demo.reset();
   assistant?.reset();
   leave();
   panel.replaceChildren();
-  state.session = { signedIn: false, reviewer: false, stripe: false };
-  sessionRequest = null;
-  state.paidPasses = [];
+  dropdown.open = false;
   for (const type of ['offer', 'wanted']) draftState[type] = { ad: {}, step: 0 };
-  if (sessionViews.includes(state.view))
-    main.innerHTML =
-      '<p class="empty">Recheck access to continue. <button class="link-button" data-refresh>Check account</button></p>';
-}
-function moderateDialog(title, desc, data) {
-  if (mirror || !state.session.reviewer || state.view !== 'review') return;
-  const id = renderID;
-  modal(
-    title,
-    `<form id="decision" class="form"><p>${e(desc)}</p>
-    <label class="check"><input required type="checkbox" name="checked"> I’ve checked this advert and confirm this decision.</label>
-    <div class="actions"><button type="button" class="btn outline" data-close>Cancel</button>
-    <button type="submit" class="btn primary">Confirm</button></div></form>`
-  );
-  const form = panel.querySelector('#decision');
-  form.onsubmit = async (ev) => {
-    ev.preventDefault();
-    const submit = form.querySelector('[type=submit]');
-    if (submit.disabled || !form.elements.checked.checked) return;
-    submit.disabled = true;
-    let sent = false;
-    try {
-      const { ads } = await api('queue');
-      if (!form.isConnected || !dialog.open || id !== renderID) return;
-      if (
-        !ads.some(
-          (a) => a.id === data.id && a.status === (data.decision === 'unpublish' ? 'live' : 'pending')
-        )
-      ) {
-        leave();
-        render();
-        say('Advert changed. Queue refreshed.');
-        return;
-      }
-      sent = true;
-      await api('moderate', data);
-      feed = null;
-      adsRequest = null;
-      state.ads = [];
-      if (id === renderID) {
-        leave();
-        render();
-        say('Your decision was saved.');
-      }
-    } catch (err) {
-      if (id !== renderID) return;
-      if (err.status === 401 || err.status === 403 || !sent) {
-        clearPrivate();
-        return;
-      }
-      leave();
-      render();
-      say(
-        err.status === 409
-          ? 'Advert changed. Queue refreshed.'
-          : 'We couldn’t confirm that change. Check the queue before trying again.'
-      );
-    }
-  };
-}
-function formAction(title, desc, op, data) {
-  if (op === 'moderate') return moderateDialog(title, desc, data);
-  const destructive =
-    op === 'erase' || op === 'withdraw' || (op === 'moderate' && data.decision !== 'approve');
-  modal(
-    title,
-    '<p>' +
-      e(desc) +
-      '</p><div class="actions dialog-actions"><button class="btn outline" data-close>Cancel</button><button class="btn ' +
-      (destructive ? 'danger' : 'primary') +
-      '" id="confirm-action">Confirm</button></div>'
-  );
-  document.querySelector('#confirm-action').onclick = async (ev) => {
-    ev.currentTarget.disabled = true;
-    try {
-      await api(op, data);
-      leave();
-      await loadAds();
-      go(op === 'moderate' ? 'review' : 'account');
-      say('Your change is saved.');
-    } catch (err) {
-      panel.querySelector('.error').textContent = err.message;
-      document.querySelector('#confirm-action').disabled = false;
-    }
-  };
-}
-function simulation(key) {
-  const s = safePlanState(state.role),
-    l = state.role === 'landlord',
-    m = limits(state.role, s.plus);
-  let msg = '';
-  if (key === 'reset') {
-    store.write('sim-' + state.role, {});
-    render();
-    say('Simulation reset.');
-    return;
-  }
-  if (key === 'plus' || key === 'free') {
-    s.plus = key === 'plus';
-    msg = 'Test plan selected.';
-  }
-  if (key === 'extra') {
-    s.extra = 1;
-    msg = 'You can now post one more test advert.';
-  }
-  if (key === 'wanted') {
-    if (s.wanted >= m.wanted) {
-      say('You’ve used all the wanted adverts on this test plan.');
-      return;
-    }
-    s.wanted++;
-    msg = 'Test wanted advert added for 30 days.';
-  }
-  if (key === 'use' || key === 'early') {
-    if (key === 'early' && !m.early) {
-      say('Choose the Renter Plus test plan to try early access.');
-      return;
-    }
-    if (s.used >= (l ? m.ads + s.extra : m.responses)) {
-      say('You’ve reached the limit for this test plan. Reset it or try a different plan.');
-      return;
-    }
-    s.used++;
-    msg = l ? 'Test advert added.' : 'Test response recorded.';
-  }
-  store.write('sim-' + state.role, s);
+  prefersMap = false;
+  listScroll = 0;
+  history.replaceState({ letmallow: true, demo: demo.session }, '', '/');
   render();
-  say(msg);
+  window.scrollTo(0, 0);
+  main.focus({ preventScroll: true });
+  say('Demo reset. The original examples are back.');
 }
 document.addEventListener('change', async (ev) => {
   const box = ev.target.closest('[data-pick]');
@@ -1245,7 +661,15 @@ document.addEventListener('change', async (ev) => {
   }
 });
 document.addEventListener('click', async (ev) => {
-  if (ev.target.closest('a[href^="/signout"]')) clearPrivate();
+  // Follow internal links without discarding in-memory changes if storage is blocked.
+  const link = ev.target.closest('a.brand, .agent-comparison a');
+  if (link && !ev.ctrlKey && !ev.metaKey && !ev.shiftKey && !ev.altKey && ev.button === 0) {
+    ev.preventDefault();
+    const id = new URL(link.href).searchParams.get('id');
+    if (id) go('advert', { id });
+    else go('home');
+    return;
+  }
   const b = ev.target.closest('button,[data-nav]');
   if (!b) return;
   const d = b.dataset;
@@ -1261,20 +685,8 @@ document.addEventListener('click', async (ev) => {
     void openSmart(b, true);
     return;
   }
-  if ('queue' in d) {
-    render();
-    return;
-  }
-  if ('check' in d || 'sources' in d) {
-    void staffCheck(b);
-    return;
-  }
-  if ('dismiss' in d) {
-    b.closest('[data-advice]').replaceChildren();
-    return;
-  }
-  if ('leaveRow' in d) {
-    b.closest('details').open = false;
+  if ('resetDemo' in d) {
+    confirmAction('Reset this demo?', 'Clear saved items, messages, drafts and submitted adverts for both sample profiles? The original examples will return.', resetDemo);
     return;
   }
   if ('close' in d) {
@@ -1299,24 +711,25 @@ document.addEventListener('click', async (ev) => {
     });
     return;
   }
-  if ('saveSearch' in d || 'removeSearch' in d) {
-    const key = 'saveSearch' in d ? searchKey() : searches[Number(d.removeSearch)];
-    const on = searches.includes(key);
-    searches = on ? searches.filter((k) => k !== key) : [key, ...searches];
-    const persisted = store.write('searches', searches);
+  if (d.saveHome || d.save || 'saveSearch' in d || 'removeSearch' in d) {
+    const key = d.saveHome ? 'homes' : d.save ? 'places' : 'searches';
+    const value = d.saveHome || d.save || ('saveSearch' in d ? searchKey() : demo.saved(key)[Number(d.removeSearch)]);
+    const on = demo.toggle(key, value);
+    storageNotice();
     if (state.view === 'saved') render();
+    else if (d.save) reflectSaved();
     else {
-      b.setAttribute('aria-pressed', String(!on));
-      b.querySelector('span').textContent = on ? 'Save search' : 'Saved';
+      b.setAttribute('aria-pressed', String(on));
+      b.querySelector('span').textContent = d.saveHome
+        ? (on ? 'Remove saved home' : 'Save home')
+        : (on ? 'Saved' : 'Save search');
     }
-    say(
-      (on ? 'Search removed.' : 'Search saved.') +
-        (persisted ? '' : ' This change lasts until you close the page.')
-    );
+    say(({ homes: 'Home', places: 'Area', searches: 'Search' })[key] + (on ? ' saved.' : ' removed.') +
+      (demo.persistent ? '' : ' This change lasts until reload.'));
     return;
   }
   if ('openSearch' in d) {
-    const query = searches[Number(d.openSearch)].split('?')[1];
+    const query = demo.saved('searches')[Number(d.openSearch)].slice(1);
     const view = new URLSearchParams(query).get('view');
     if (browseViews.includes(view)) go(view, filters(query));
     return;
@@ -1401,41 +814,11 @@ document.addEventListener('click', async (ev) => {
     if (p) go('wanted' in d ? 'wanted' : 'search', { ...(form ? fm(form) : {}), area: label(p) });
     return;
   }
-  if (d.save) {
-    const on = saved.includes(d.save);
-    saved = on ? saved.filter((x) => x !== d.save) : [...saved, d.save];
-    const persisted = store.write('places', saved);
-    if (state.view === 'saved') render();
-    else reflectSaved();
-    say(
-      (on ? 'Area removed.' : 'Area saved.') +
-        (persisted ? '' : ' This change lasts until you close the page.')
-    );
-    return;
-  }
   if (d.role) {
     assistant?.reset();
-    state.role = d.role;
+    demo.select(d.role);
     render();
     main.querySelector('[data-role][aria-pressed=true]').focus({ preventScroll: true });
-    return;
-  }
-  if (d.sim) {
-    simulation(d.sim);
-    return;
-  }
-
-  if ('refresh' in d) {
-    if (browseViews.includes(state.view)) {
-      adsRequest = loadAds().then(refreshResults);
-      refreshResults();
-      return;
-    }
-    adsRequest = loadAds();
-    sessionRequest = loadSession();
-    render();
-    await Promise.all([adsRequest, sessionRequest]);
-    render();
     return;
   }
   if (d.ad) {
@@ -1460,82 +843,33 @@ document.addEventListener('click', async (ev) => {
   }
   if (d.enquire || d.answer) {
     const answer = !!d.answer;
+    const ad = answer
+      ? demo.account().inbox.find((m) => m.id === d.answer)
+      : feed.ads.find((a) => a.id === d.enquire);
+    if (!ad) return;
+    const sender = answer ? demo.role : enquirerFor(ad);
+    const recipient = answer ? enquirerFor(ad) : ownerOf(ad);
     modal(
-      answer ? 'Reply to enquiry' : 'Send a free enquiry',
-      '<p>The other person will see this message in their LetMallow inbox.</p><form class="form" id="msg-form" data-mode="' +
-        (answer ? 'answer' : 'enquire') +
-        '" data-id="' +
-        e(d.answer || d.enquire) +
-        '"><label>Message<select name="message">' +
-        opts(
-          answer
-            ? 'wantedReply' in d
-              ? contactReplies.slice(4)
-              : contactReplies.slice(0, 4)
-            : state.ads.find((a) => a.id === d.enquire)?.kind === 'wanted'
-              ? contactQuestions.slice(3)
-              : contactQuestions.slice(0, 3)
-        ) +
-        '</select></label>' +
-        (answer
-          ? '<label class="check"><input type="checkbox" name="shareContact">Share my sign-in email with the person who sent this enquiry so we can arrange a viewing.</label>'
-          : '') +
-        '<button class="btn primary">Send message</button></form>'
+      answer ? 'Reply to sample enquiry' : 'Try an enquiry',
+      `<p>From ${profiles[sender]} to ${profiles[recipient]} · ${e(ad.title)}</p>
+      <p>Only the sample inbox in this tab receives your message.</p>
+      <form class="form" id="msg-form" method="dialog" data-mode="${answer ? 'answer' : 'enquire'}" data-id="${e(d.answer || d.enquire)}">
+        <label>Message<select name="message">${opts(answer ? repliesFor(ad) : questionsFor(ad))}</select></label>
+        <button class="btn primary" type="submit">Send demo message</button>
+      </form>`
     );
     return;
   }
   if (d.withdraw) {
-    formAction('Withdraw this advert?', 'It will be removed along with its enquiries.', 'withdraw', {
-      id: d.withdraw,
+    confirmAction('Withdraw this demo advert?', 'Remove it from this tab along with its enquiries?', () => {
+      demo.withdraw(d.withdraw);
+      leave();
+      render();
+      say('Demo advert withdrawn.');
     });
-    return;
-  }
-  if (d.approve) {
-    formAction(
-      'Approve this advert?',
-      'Check that the advertiser has permission, the location and fixed rent are correct, and the advert includes the key terms. For homes in Wales, check registration and licensing or an applicable exemption. Approving makes the advert public.',
-      'moderate',
-      { id: d.approve, decision: 'approve', checked: true }
-    );
-    return;
-  }
-  if (d.reject || d.unpublish) {
-    formAction(
-      'Remove from publication?',
-      'People will no longer see this advert in public search.',
-      'moderate',
-      { id: d.reject || d.unpublish, decision: d.reject ? 'reject' : 'unpublish' }
-    );
-    return;
-  }
-  if ('erase' in d) {
-    formAction(
-      'Delete your LetMallow records?',
-      'This will delete your adverts, enquiries and test orders. You can’t undo it.',
-      'erase',
-      { confirm: true }
-    );
-    return;
-  }
-  if (d.pay) {
-    if (!state.session.signedIn) {
-      modal('Sign in for Stripe test checkout', signIn('plans'));
-      return;
-    }
-    b.disabled = true;
-    try {
-      state.coupon ??= {};
-      const requestId = (state.coupon[d.pay] ??= crypto.randomUUID());
-      const data = await api('checkout', { product: d.pay, requestId });
-      location.assign(data.url);
-    } catch (err) {
-      say(err.message);
-      b.disabled = false;
-    }
-    return;
   }
 });
-document.addEventListener('submit', async (ev) => {
+document.addEventListener('submit', (ev) => {
   const f = ev.target;
   if (
     !['search-form', 'result-search', 'filter-form', 'community-filters', 'ad-form', 'msg-form'].includes(
@@ -1573,57 +907,30 @@ document.addEventListener('submit', async (ev) => {
       if (!f.elements[name]) continue;
       ad[name] = ad[name].trim();
       if (ad[name].length < min) return problem(name, 'Enter at least ' + min + ' characters.');
-      if (/[\w.+-]+@[\w.-]+\.[a-z]{2,}|https?:\/\/|(?:\+44|\b0)\s*\d[\d\s()-]{8,}\d/i.test(ad[name]))
-        return problem(name, 'Remove contact details and links from your public advert.');
-    }
-    if (draft.step === 1 && ad.proof) {
-      let u;
-      try {
-        u = new URL(ad.proof);
-      } catch {
-        return problem('proof', 'Enter a full web address.');
-      }
-      if (
-        u.protocol !== 'https:' ||
-        u.port ||
-        u.username ||
-        u.password ||
-        u.pathname.length < 2 ||
-        !/^(www\.)?(spareroom\.co\.uk|openrent\.co\.uk|rightmove\.co\.uk|zoopla\.co\.uk|onthemarket\.com)$/.test(
-          u.hostname
-        )
-      )
-        return problem('proof', 'Enter an https advert link from one of the listed websites.');
+      if (hasContact(ad[name])) return problem(name, 'Remove contact details and links from your demo advert.');
     }
     if (draft.step < 2) {
       changeStep(draft.step + 1);
       return;
     }
-    if (!state.session.signedIn || !f.elements.authority?.checked) return;
+    if (!f.elements.fictional?.checked) return;
   }
-  const button = f.querySelector('button[type=submit],button.primary');
+  const button = f.querySelector('button[type=submit]');
   button.disabled = true;
   try {
     if (f.id === 'ad-form') {
       const type = mode();
-      f.querySelector('[data-step-back]').disabled = true;
-      await api('submit', { ...draftState[type].ad, authority: true });
+      demo.submit(draftState[type].ad);
       draftState[type] = { ad: {}, step: 0 };
-      if (f.isConnected) go('account');
-      say('Your advert is waiting for review.');
+      go('account');
+      say('Pending demo review. Nothing was published.');
     } else {
-      await api(f.dataset.mode, {
-        id: f.dataset.id,
-        shareContact: !!f.elements.shareContact?.checked,
-        [f.dataset.mode === 'answer' ? 'answer' : 'question']: data.message,
-      });
-      if (f.isConnected) {
-        go('messages');
-        say('Message sent.');
-      }
+      if (f.dataset.mode === 'answer') demo.reply(f.dataset.id, data.message);
+      else demo.enquire(f.dataset.id, data.message);
+      go('messages');
+      say('Demo message saved. Switch profiles to see the other inbox.');
     }
   } catch (err) {
-    if (f.id === 'ad-form') f.querySelector('[data-step-back]').disabled = false;
     const errBox = f.querySelector('.error') || panel.querySelector('.error');
     if (errBox) errBox.textContent = err.message;
     else say(err.message);
@@ -1644,35 +951,19 @@ matchMedia('(min-width: 1024px)').addEventListener('change', () => {
   dropdown.open = false;
 });
 dialog.addEventListener('close', () => desktopMenu.removeAttribute('aria-expanded'));
-// Prevent a second framework navigation from replacing a restored list with
-// the server's empty shell. Leave unrelated browser history alone.
-window.addEventListener(
-  'popstate',
-  (event) => {
-    if (!event.state?.letmallow || location.pathname !== '/') return;
-    event.stopImmediatePropagation();
-    leave();
-    dropdown.open = false;
-    prefersMap = !!event.state.map;
-    render();
-    main.focus({ preventScroll: true });
-    window.scrollTo(0, event.state.y || 0);
-  },
-  { capture: true }
-);
-window.addEventListener('pagehide', clearPrivate);
-window.addEventListener('pageshow', (ev) => {
-  if (ev.persisted) render();
+window.addEventListener('letmallow:restore', (event) => {
+  event.preventDefault();
+  leave();
+  dropdown.open = false;
+  markEntry();
+  prefersMap = !!history.state.map;
+  render();
+  main.focus({ preventScroll: true });
+  window.scrollTo(0, history.state.y || 0);
 });
-document.addEventListener('visibilitychange', () => {
-  if (document.hidden && state.view === 'review') clearPrivate();
-  if (!document.hidden) {
-    if (state.view === 'review' && !sessionRequest) render();
-    if (feed) {
-      expireRows();
-      if (browseViews.includes(state.view)) refreshResults();
-    }
-  }
+window.addEventListener('pageshow', (ev) => {
+  // A cached document may predate a reset or withdrawal in this tab.
+  if (ev.persisted) location.reload();
 });
 dialog.addEventListener('click', (ev) => {
   if (ev.target === dialog) {

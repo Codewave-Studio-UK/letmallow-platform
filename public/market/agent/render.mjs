@@ -1,4 +1,4 @@
-import { money, feedback, kindNames, billsText } from '../domain.mjs';
+import { money, kindNames, billsText } from '../domain.mjs';
 import { outward, locations, district } from '../locations.mjs';
 import { e, icon } from '../shell.mjs';
 import { validPrice, live, scopeNote } from '../snapshot.mjs';
@@ -6,12 +6,12 @@ import { createController } from './controller.mjs';
 import { searchArgs } from './tools.mjs';
 import { defaults } from './interpret.mjs';
 import { validPlan } from './policy.mjs';
-import { helpCards, areas, ons, support, fraud, sourceState } from './cards.mjs';
+import { helpCards, areas, ons, fraud, sourceState } from './cards.mjs';
 
 const link = (href, title) =>
   `<a class="link-button" target="_blank" rel="noopener noreferrer" href="${e(href)}">${e(title)} ${icon('external', 15)}</a>`;
-const supportLinks = `<div class="agent-support"><small>Tally opens a separate form. Only share details you choose to send. Email opens a blank message to Codewave Studio.</small>
-  <div class="actions">${link(feedback, 'Report advert')} <a class="link-button" href="${support}">Email support</a></div></div>`;
+const supportLinks = `<div class="agent-support"><small>This demo uses fictional adverts. Messages stay in this tab.</small>
+  <button class="link-button" data-nav="guide">How the demo works</button></div>`;
 const action = (key, title, style = 'outline') =>
   `<button type="button" class="btn ${style} small" data-assist="${key}">${e(title)}</button>`;
 const topics = {
@@ -118,10 +118,10 @@ export function connect({ modal, panel, dialog, say, read, show, disable }) {
   function help(topic) {
     const r = controller.call('help', { topic });
     const card = helpCards.find((c) => c.topic === topic);
-    message(`<h3>${e(topics[topic])}</h3><p>${r.status === 'ok' ? e(card.text) : 'This guidance is unavailable. Please use the official links or text support.'}</p>
+    message(`<h3>${e(topics[topic])}</h3><p>${r.status === 'ok' ? e(card.text) : 'This guidance is unavailable. Choose How the demo works for help.'}</p>
       ${topic === 'safety' ? link(fraud, 'Report Fraud guidance') : ''}
       ${topic === 'lookup' ? link(ons, 'ONS local statistics') : ''}
-      ${topic === 'account' ? '<button class="link-button" data-nav="account">Your account</button>' : ''}
+      ${topic === 'account' ? '<button class="link-button" data-nav="account">Sample accounts</button>' : ''}
       ${topic === 'contact' ? '<button class="link-button" data-nav="community">Browse adverts</button>' : ''}
       ${topic === 'privacy' ? '<button class="link-button" data-nav="privacy">Privacy and safety</button>' : ''}`);
     if (r.status === 'ok') {
@@ -177,10 +177,8 @@ export function connect({ modal, panel, dialog, say, read, show, disable }) {
   }
   function unavailable(key) {
     message(
-      '<p>I couldn’t check LetMallow adverts. Try again or search another site.</p><div class="actions">' +
+      '<p>I couldn’t read the demo adverts. Try again or reset the demo.</p><div class="actions">' +
         action(key, 'Retry') +
-        link('https://www.spareroom.co.uk/flatshare/search.pl', 'SpareRoom') +
-        link('https://www.openrent.co.uk/', 'OpenRent') +
         '</div>'
     );
   }
@@ -191,7 +189,7 @@ export function connect({ modal, panel, dialog, say, read, show, disable }) {
     const warnings = answer.warnings;
     const previous = summary(old),
       basis = answer.basis ?? controller.basis;
-    message(`<form class="form agent-preview"><h3>Check your filters</h3>
+    message(`<form method="dialog" class="form agent-preview"><h3>Check your filters</h3>
       ${previous && previous !== summary(f) ? `<small>Before · ${e(previous)}</small>` : ''}
       ${controls(f)}
       <small>${e([basis, ...answer.notes].filter(Boolean).join(' '))}</small>
@@ -288,7 +286,7 @@ export function connect({ modal, panel, dialog, say, read, show, disable }) {
     modal(
       'Ask LetMallow',
       `<div class="agent-stack">
-      <p>I can help with rentals in England and Wales. Your question stays on this device. Leave out names, contact details and documents.</p>
+      <p>I can help with rentals in England and Wales. This demo uses fictional adverts. Your question stays on this device. Leave out names, contact details and documents.</p>
       <div class="agent-tasks" aria-label="Choose a task">${Object.entries(tasks)
         .map(([k, v]) => `<button type="button" data-task="${k}">${v}</button>`)
         .join('')}</div>
@@ -297,7 +295,7 @@ export function connect({ modal, panel, dialog, say, read, show, disable }) {
         <label class="check"><input name="auto" type="checkbox" ${controller.auto ? 'checked' : ''}><span>Apply clear filters automatically in this tab</span></label>
         <small>Only explicit filters. Applying them updates browser history. Saving a search is separate.</small>
       </div>
-      <form id="agent-question" class="form">
+      <form method="dialog" id="agent-question" class="form">
         <label>Your question<textarea rows="2" name="question" required autocomplete="off" spellcheck="false"></textarea></label>
         <button class="btn primary" type="submit">${icon('spark', 18)} Ask LetMallow</button>
       </form>

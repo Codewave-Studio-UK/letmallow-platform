@@ -34,7 +34,7 @@ const worker = {
         if (!element.hasAttribute("src")) element.setAttribute("nonce", nonce);
       },
     }).transform(response);
-    html.headers.set("Content-Security-Policy", `default-src 'self'; script-src 'self' 'nonce-${nonce}'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'`);
+    html.headers.set("Content-Security-Policy", `default-src 'self'; script-src 'self' 'nonce-${nonce}'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'`);
     html.headers.set("Cache-Control", "private, no-store");
     return html;
   },

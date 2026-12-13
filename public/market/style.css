@@ -807,3 +807,15 @@ dialog .close { border: none; }
   .agent-stack .actions > .btn { flex:1 1 auto; }
   .agent-dialog .agent-column, .agent-dialog .agent-preview { padding:.75rem; }
 }
+
+/* A non-sticky notice leaves the existing mobile results toolbar usable. */
+.demo-strip { background:var(--alpha-tint); }
+.demo-strip > div { width:var(--content-width); margin:auto; display:flex; align-items:center; gap:var(--space-2); justify-content:space-between; padding-block:var(--space-1); }
+.demo-strip p, .demo-strip button { color:var(--alpha-text); font-size:var(--type-small); }
+.demo-strip button { flex:none; text-decoration:underline; }
+.demo-strip p { text-wrap:pretty; }
+[data-save-home][aria-pressed=true] { background:var(--alpha-tint); color:var(--alpha-text); }
+[data-save-home][aria-pressed=true] .icon { fill:currentColor; }
+@media (max-width: 510px) {
+  .demo-strip p { font-size:var(--type-label); }
+}

@@ -1,6 +1,5 @@
 import { e, dateMarkup } from './shell.mjs';
-import { advertStates, billsText, money, feedback } from './domain.mjs';
-import { backup } from './assistance.mjs';
+import { advertStates, billsText, money } from './domain.mjs';
 
 const questions = {
   PRICE: 'Rent · Is there one fixed rent consistent with the text, without bidding?',
@@ -36,7 +35,7 @@ export function reviewPage(ads) {
     <button class="btn outline" data-sources>Sources and health</button><button class="link-button" data-disable>Disable assistance</button></div>
     <div data-advice role="status" id="source-health"></div>
     ${ads.map(item).join('') || '<p>No adverts to review.</p>'}
-    <p>Report a concern using <a href="${feedback}" rel="noreferrer" target="_blank">Tally</a> or <a href="${backup}">email support</a>. Include the reference yourself.</p></div>`;
+    </div>`;
 }
 export function checklist(result) {
   if (result.status !== 'ok') return 'Assistance unavailable. Review manually.';
@@ -50,7 +49,7 @@ export function checklist(result) {
 export function health(result, registry, last) {
   if (result.status !== 'ok') return 'Source check unavailable.';
   const day = (ms) => new Date(ms).toLocaleDateString('en-GB', { timeZone: 'UTC' });
-  return `<section class="agent-column"><h3>Ask LetMallow · 1.0.0-alpha.1</h3>
+  return `<section class="agent-column"><h3>Ask LetMallow · 1.0.0-alpha.2</h3>
     <p>Last public feed · ${last ? new Date(last).toLocaleString('en-GB', { timeZone: 'Europe/London' }) : 'No successful read in this tab'}</p>
     <p>All areas use official lookups only. No local rent estimates.</p>
     ${registry.map((c) => `<p>${e(c.topic || c.label)} v${c.version} · ${e(result.facts.find((f) => f.sourceId === 'card:' + c.id && f.field === 'sourceState').value)} · due ${day(c.due)} · expires ${day(c.expires)}</p>`).join('')}

@@ -1,5 +1,4 @@
-import {backup} from './assistance.mjs';
-import {places, label, feedback, date, money} from './domain.mjs';
+import {places, label, date, money} from './domain.mjs';
 import {icon} from './icons.mjs';
 
 export {icon} from './icons.mjs';
@@ -9,9 +8,9 @@ const alphaBadge = '<span class="alpha">Alpha</span>';
 const navigation = [['home','Find a home'],['landlords','Find tenants'],['guide','How it works']];
 export function navigationLinks({includeShortcuts = false} = {}) {
   const pages = [
-    ['smart','Ask LetMallow'], ['account','Your account'], ['post','Post an advert'],
-    ['areas','All areas'], ['community','Community adverts'], ['wanted','Wanted adverts'],
-    ['plans','Plans'], ['privacy','Privacy and safety'],
+    ['smart','Ask LetMallow'], ['account','Sample accounts'], ['post','Post an advert'],
+    ['areas','All areas'], ['community','Demo adverts'], ['wanted','Wanted adverts'],
+    ['privacy','Privacy and safety'],
   ];
   if (includeShortcuts) pages.unshift(...navigation, ['saved', 'Saved'], ['messages', 'Messages']);
   return `<nav class="panel-menu" aria-label="Pages">
@@ -40,7 +39,7 @@ export function searchForm({id='search-form',inDialog=false,letting=false}={}) {
   const type = letting ? '<input type="hidden" name="kind" value="wanted">' :
     `<label class="search-field">${icon('home',22)}<span><b>Property type</b><select name="kind"><option value="any">${id==='community-filters'?'All adverts':'Any type'}</option><option value="room">Rooms</option><option value="flat">Flats</option><option value="house">Houses</option>${id==='community-filters'?'<option value="wanted">Wanted adverts</option>':''}</select></span>${icon('down',16)}</label>`;
   const price = letting?'Min. budget':'Max rent';
-  return `<form class="${inDialog?'form filters-form':'search-form'}${letting?' tenant-search':''}" id="${id}" role="search">
+  return `<form class="${inDialog?'form filters-form':'search-form'}${letting?' tenant-search':''}" id="${id}" role="search" method="dialog">
     ${locationField(id)}${type}
     <label class="search-field">${icon('wallet',22)}<span><b>${price}<span class="per-month"> (pcm)</span></b>
       <select name="${letting?'min':'max'}"><option value="">Any budget</option>${budgets.map(n=>`<option value="${n}">${money(n)}</option>`).join('')}</select>
@@ -77,7 +76,7 @@ export function landing(letting=false) {
       <p>${letting?'Search wanted adverts by area and monthly budget.':'Rooms, flats and houses to rent across England and Wales.'}</p>
     </div>
     ${searchForm({letting})}
-    ${letting?`<button class="hero-shortcut" data-nav="post" data-mode="offer">${icon('plus',19)} List a property for free</button>`:
+    ${letting?`<button class="hero-shortcut" data-nav="post" data-mode="offer">${icon('plus',19)} List a property</button>`:
       `<button class="hero-shortcut" data-nav="smart" aria-haspopup="dialog">${icon('spark',19)} Ask LetMallow</button>`}
   </section>
   <section class="explore" aria-labelledby="explore-title">
@@ -94,10 +93,10 @@ export function landing(letting=false) {
   <section class="prompts" aria-label="Post an advert">
     ${(letting?['offer','wanted']:['wanted','offer']).map(route=>route==='wanted'?`
     <article><img src="/market/photos/olive-lounge-640.webp" width="640" height="427" alt="" loading="lazy">
-      <div><h2>Looking for a home?</h2><p>Tell landlords where you’d like to live and what you can afford.</p><button class="btn outline" data-nav="post" data-mode="wanted">Post a wanted advert</button></div>
+      <div><h2>Looking for a home?</h2><p>Try a wanted advert with a fictional budget and location.</p><button class="btn outline" data-nav="post" data-mode="wanted">Post a wanted advert</button></div>
     </article>`:`
     <article><img src="/market/photos/${letting?'daylight-lounge':'garden-double'}-640.webp" width="640" height="426" alt="" loading="lazy">
-      <div><h2>Got a place to let?</h2><p>List a room or a whole property for free and manage enquiries in one place.</p><button class="btn outline" data-nav="post" data-mode="offer">List a property</button></div>
+      <div><h2>Got a place to let?</h2><p>Preview a property advert and try replying to sample enquiries.</p><button class="btn outline" data-nav="post" data-mode="offer">List a property</button></div>
     </article>`).join('')}
   </section>`;
 }
@@ -109,7 +108,7 @@ export function shell({showLanding=true,letting=false}={}) {
       <div class="nav-identity">${logo}${alphaBadge}</div>
       <div class="nav-links">${navigation.map(([view,title])=>`<button class="nav-link" data-nav="${view}">${title}</button>`).join('')}</div>
       <div class="nav-actions">
-        <button class="nav-action saved" data-nav="saved" aria-label="Saved areas and searches" title="Saved">${icon('heart',23)}</button>
+        <button class="nav-action saved" data-nav="saved" aria-label="Saved homes, areas and searches" title="Saved">${icon('heart',23)}</button>
         <button class="nav-action messages" data-nav="messages" aria-label="Messages" title="Messages">${icon('message',22)}</button>
         <button class="btn primary post-action" data-nav="post">${icon('plus',19)} <span>Post <span class="long-label">an advert</span><span class="short-label">ad</span></span></button>
         <button class="nav-action nav-desktop-menu" data-nav="menu" aria-label="Open account menu" aria-haspopup="dialog" aria-controls="panel">
@@ -122,15 +121,19 @@ export function shell({showLanding=true,letting=false}={}) {
       </div>
     </nav>
   </header>
+  <div class="demo-strip">
+    <div><p><strong>Interactive demo</strong> · Fictional homes and profiles. Photos are examples. <span id="storage-note">Changes stay in this tab.</span></p>
+      <button class="link-button" data-reset-demo>Reset demo</button>
+    </div>
+  </div>
   <main id="content" tabindex="-1">${showLanding?landing(letting):''}</main>
   <footer><div><div class="foot-brand">${logo}<span>A Codewave Studio alpha</span></div>
     <div class="foot-links">
-      <button class="link-button" data-nav="community">Community adverts</button>
-      <button class="link-button" data-nav="plans">Plans</button>
+      <button class="link-button" data-nav="community">Demo adverts</button>
+      <button class="link-button" data-nav="account">Sample accounts</button>
       <button class="link-button" data-nav="privacy">Privacy and safety</button>
-      <a class="link-button" href="${feedback}" target="_blank" rel="noopener noreferrer">Feedback and reports via Tally ${icon('external',16)}</a>
+      <button class="link-button" data-nav="smart">Ask LetMallow</button>
     </div></div>
-    <button class="link-button" data-nav="smart">Ask LetMallow</button><a class="link-button" href="${backup}">Email support</a>
   </footer>
   <dialog id="panel" aria-labelledby="dialog-title"><button class="circle close" aria-label="Close dialog" data-close>${icon('close',22)}</button><div id="panel-body"></div></dialog>
   <div id="notice" role="status" aria-live="polite"></div>`;
