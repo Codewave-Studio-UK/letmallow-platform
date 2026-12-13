@@ -1,7 +1,12 @@
+import {agentEnabled} from './assistance.mjs';
+import {reviewPage,checklist,health} from './review.mjs';
+import {reviewDraft} from './draft-review.mjs';
+import {fresh,live,snapshot,scopeNote} from './snapshot.mjs';
+import {outward} from './locations.mjs';
 import {places,label,feedback,canonical,money,billsText,advertStates,kindNames,findPlace,match,contactQuestions,contactReplies,plans,limits} from './domain.mjs';
 import {e,icon,card,hero,landing,locationField,placePhoto,searchForm,dateMarkup,navigationLinks} from './shell.mjs';
 import {requestMarketplace as api} from './client-api.mjs';
-import {advertEditor,chooseAdvert,draftText,rememberDraft,takeDraft} from './advert-editor.mjs';
+import {advertEditor,chooseAdvert,rememberDraft,takeDraft} from './advert-editor.mjs';
 const main=document.querySelector('#content'),dialog=document.querySelector('#panel'),panel=document.querySelector('#panel-body'),notice=document.querySelector('#notice');
 const header = document.querySelector('.site-header');
 const nav = header.querySelector('.nav-wrap');
@@ -51,7 +56,34 @@ let adsRequest;
 let sessionRequest;
 const sessionViews = ['account', 'messages', 'review', 'advert', 'post', 'plans'];
 const accountTitles = { account: 'Your account', messages: 'Messages', review: 'Review adverts' };
-async function loadAds(){state.adsLoading=true;try{const r=await api('homes');if(!Array.isArray(r.ads))throw Error();state.ads=r.ads;state.loadError=false;}catch{state.loadError=true;}finally{state.adsLoading=false;}}
+let feed,reading,lastRead,expiryTimer;
+function expireRows(){
+  clearTimeout(expiryTimer);
+  state.ads=feed?live(feed):[];
+  if(!state.ads.length) return;
+  const cutoff=Math.min(...state.ads.map(a=>a.expires));
+  const delay=(cutoff-feed.serverNow)*1000-(performance.now()-feed.tick);
+  expiryTimer=setTimeout(()=>{expireRows();refreshResults();},Math.max(1,Math.min(2147483647,delay+10)));
+}
+async function loadAds(){
+  if(reading) return reading;
+  state.adsLoading=true;
+  reading=(async()=>{
+    try{
+      const start=performance.now();
+      feed=snapshot(await api('homes',undefined,{timeoutMs:3400}),start);
+      lastRead=Date.now();state.loadError=false;
+    }catch{feed=null;state.loadError=true;}
+    finally{expireRows();state.adsLoading=false;reading=null;}
+    return feed;
+  })();
+  return reading;
+}
+async function readFeed(){
+  if(fresh(feed)){expireRows();return feed;}
+  adsRequest=loadAds().then(result=>{refreshResults();return result;});
+  return adsRequest;
+}
 function sessionNotice(){
  if(state.sessionLoading)return '<p class="empty" role="status">Checking your account…</p>';
  if(state.sessionError)return '<p class="empty" role="alert">We couldn’t check if you’re signed in. <button class="link-button" data-refresh>Try again</button></p>';
@@ -73,10 +105,14 @@ function reflectSaved(){document.querySelectorAll('[data-save]').forEach(b=>{con
 function filters(query=location.search){
  const p=new URLSearchParams(query);
  const amount=name=>Math.min(100000,Math.max(0,Math.round(Number(p.get(name))||0)));
- return {area:(p.get('area')||'').slice(0,80).trim(),kind:Object.hasOwn(kindNames,p.get('kind'))?p.get('kind'):'any',max:amount('max'),min:amount('min')};
+ const bills=p.get('bills'),nation=p.get('nation');
+ return {area:outward((p.get('area')||'').slice(0,80)),bills:Object.hasOwn(billsText,bills)?bills:'any',
+   nation:['England','Wales'].includes(nation)?nation:null,kind:Object.hasOwn(kindNames,p.get('kind'))?p.get('kind'):'any',max:amount('max'),min:amount('min')};
 }
 function setFields(form, filter) {
   form.elements.area.value=filter.area;
+  if(form.elements.bills) form.elements.bills.value=filter.bills;
+  if(form.elements.nation) form.elements.nation.value=filter.nation||'';
   form.elements.kind.value=filter.kind;
   const field=form.elements.min || form.elements.max;
   const value=filter[field.name];
@@ -87,9 +123,12 @@ function resultFilters(view) {
   const current=filters();
   if(view==='wanted') {
     current.kind='wanted';
-    current.min=current.min || current.max;
+    current.min=current.min||0;
     current.max=0;
-  } else current.min=0;
+  } else {
+    current.min=0;
+    if(view==='search'&&current.kind==='wanted') current.kind='any';
+  }
   return current;
 }
 const searchKey=()=>urlFor(state.view,resultFilters(state.view));
@@ -97,7 +136,7 @@ function savedPage() {
   const arr=places.filter(p=>saved.includes(p.id));
   const rows=searches.map((key,i)=>{
     const f=filters(key.split('?')[1]);
-    const description=[kindNames[f.kind],f.min?'From '+money(f.min)+' pcm':f.max?'Up to '+money(f.max)+' pcm':'Any budget'].join(' · ');
+    const description=[kindNames[f.kind],f.min?'From '+money(f.min)+' pcm':f.max?'Up to '+money(f.max)+' pcm':'Any budget',billsText[f.bills],f.nation].filter(Boolean).join(' · ');
     return `<div class="item box"><div><h3>${e(f.area||'England and Wales')}</h3><p>${e(description)}</p></div>
       <button class="btn primary" data-open-search="${i}">Search again</button>
       <button class="link-button" data-remove-search="${i}">Remove</button></div>`;
@@ -110,7 +149,7 @@ function guide(){
   return heading('How LetMallow works','Search and post for free across England and Wales during the alpha.')+`
   <div class="split guide">
     <article class="box stack"><h2>${icon('home',25)} For renters</h2>
-      <h3>Search for a home</h3><p>Choose an area, a home type and a monthly budget. AI search can suggest these filters from your own words. You can change them before searching.</p>
+      <h3>Search for a home</h3><p>Choose an area, a home type and a monthly budget. Ask LetMallow can suggest filters from your own words. You can change them before searching.</p>
       <h3>Save or enquire</h3><p>Save a search in this browser or sign in to contact an advertiser for free. You can also post a wanted advert so landlords can find you.</p>
       <div class="actions"><button class="btn primary" data-nav="home">Find a home</button><button class="link-button" data-nav="post" data-mode="wanted">Post a wanted advert</button></div>
     </article>
@@ -126,7 +165,7 @@ function guide(){
 
 function resultToolbar(filter) {
   const wanted=state.view==='wanted';
-  const active=Number(!wanted && filter.kind!=='any')+Number(!!(filter.max||filter.min));
+  const active=Number(!wanted && filter.kind!=='any')+Number(!!(filter.max||filter.min))+Number(filter.bills!=='any')+Number(!!filter.nation);
   const collected=searches.includes(searchKey());
   const price=filter.min?'From '+money(filter.min):filter.max?'Up to '+money(filter.max):'Any budget';
   return `<div class="result-toolbar">
@@ -138,6 +177,7 @@ function resultToolbar(filter) {
     <div class="filter-pills">
       ${wanted?'':`<button class="btn outline${filter.kind!=='any'?' is-filtered':''}" type="button" data-filter="kind" aria-haspopup="dialog">${e(kindNames[filter.kind])} ${icon('down',16)}</button>`}
       <button class="btn outline${filter.max||filter.min?' is-filtered':''}" type="button" data-filter="${wanted?'min':'max'}" aria-haspopup="dialog">${price} ${icon('down',16)}</button>
+      <button class="btn outline" data-filter="bills">Bills</button>
     </div>
     <button class="btn outline save-search" data-save-search aria-pressed="${collected}" aria-label="Save search">${icon('heart',19)} <span>${collected?'Saved':'Save search'}</span></button>
   </div>`;
@@ -217,7 +257,8 @@ function adRows(ads) {
     description: `<p class="ad-price">${ad.kind === 'wanted' ? 'Budget of ' : ''}<strong>${money(ad.rent)}</strong> a month</p>
       <p>${e(billsText[ad.bills] || 'Bills to confirm')}</p>
       <p class="muted">${icon('shield', 16)} Reviewed by LetMallow</p>`,
-    action: buttons(ad.id, 'data-ad', 'View advert','primary'),
+    action: buttons(ad.id, 'data-ad', 'View advert','primary')+
+      (enabled&&ad.kind!=='wanted'?`<label class="check"><input type="checkbox" data-pick="${e(ad.id)}" ${assistant?.controller.selected.has(ad.id)?'checked':''}> Compare</label>`:''),
   })).join('');
 }
 
@@ -233,7 +274,7 @@ function resultPage(view) {
   const wanted=view==='wanted';
   const scope=filter.area?' in '+filter.area:'';
   const title=community?'Community adverts'+scope:wanted?'Wanted adverts'+scope:scope?'Rentals'+scope:'Homes to rent';
-  const summary=[wanted?'People looking for a home':community&&filter.kind==='any'?'All adverts':kindNames[filter.kind],filter.min?'Budget from '+money(filter.min)+' a month':filter.max?'Up to '+money(filter.max)+' a month':'Any budget'].join(' · ');
+  const summary=[wanted?'People looking for a home':community&&filter.kind==='any'?'All adverts':kindNames[filter.kind],filter.min?'Budget from '+money(filter.min)+' a month':filter.max?'Up to '+money(filter.max)+' a month':'Any budget',billsText[filter.bills],filter.nation].filter(Boolean).join(' · ');
   return hero({title,description:summary,action:{label:wanted?'Find tenants':'Find a home',view:wanted?'landlords':'home'}})+`
   <div class="result-workspace">
     ${resultToolbar(filter)}
@@ -241,14 +282,19 @@ function resultPage(view) {
       <section class="result-feed" aria-label="Search results" id="result-feed" tabindex="0">
         <div class="result-group">
           <h2>${wanted?'People looking to rent':'Community adverts'}</h2>
+          <p class="muted" id="feed-note">${e(scopeNote(feed))}</p>
+          <p>${e([filter.nation,billsText[filter.bills],assistant?.controller.basis].filter(Boolean).join(' · '))}</p>
+          <div class="actions agent-bar"><button class="link-button" data-nav="smart">Ask LetMallow</button>
+          ${wanted?'':'<button class="link-button" data-compare>Compare selected</button>'}
+          ${assistant?.controller.canUndo?'<button class="link-button" data-undo>Undo filters</button>':''}</div>
           <div class="result-grid" id="community-results">${adRows(matchingAdverts(view))}</div>
           ${community ? '<button class="btn primary" data-nav="post">Post an advert</button>' : ''}
         </div>
-        ${community ? '' : `<div class="result-group">
-          <h2>Search other rental websites</h2>
-          <p>${filter.max||filter.min?'Set your budget again on the provider’s site and check availability.':'Check prices and availability on the provider’s site.'}</p>
+        ${community ? '' : `<details class="result-group">
+          <summary>Search other rental websites</summary>
+          <p>Check your filters again on the provider’s website. ${filter.max||filter.min?'Set your budget again on the provider’s site and check availability.':'Check prices and availability on the provider’s site.'}</p>
           <div class="result-grid">${providerRows(filter)}</div>
-        </div>`}
+        </details>`}
       </section>
       <section class="result-map" id="result-map" aria-labelledby="map-heading" tabindex="-1" hidden>
         <h2 id="map-heading">Explore the map</h2>
@@ -302,6 +348,7 @@ function refreshResults() {
     if (state.view === 'advert') render();
     return;
   }
+  main.querySelector('#feed-note').textContent=scopeNote(feed);
   list.innerHTML = adRows(matchingAdverts(state.view));
   updateMap();
 }
@@ -321,8 +368,14 @@ function reflectNav(view) {
 }
 let renderID=0;
 function render(){
+ queueRevision++;
+ if(assistant&&state.view==='review') assistant.reset();
  const view=new URLSearchParams(location.search).get('view')||'home';state.view=view;const id=++renderID;let html='';
- if (browseViews.includes(view)) html = resultPage(view);
+ if (browseViews.includes(view)){
+   if(!fresh(feed)&&!reading){state.adsLoading=true;adsRequest=null;}
+   assistant?.controller.sync(resultFilters(view));
+   html=resultPage(view);
+ }
  else if(view==='areas'){
    html=heading(letting()?'Find tenants by area':'Explore all areas','Choose a featured area or search anywhere in England and Wales.')+
      searchForm({letting:letting()})+'<div class="grid area-grid">'+places.map(p=>card(p,letting())).join('')+'</div>';
@@ -379,7 +432,7 @@ function postPage() {
  if(!type) return heading('Post an advert','Choose the type of advert you’d like to create. Both are free during the alpha.')+chooseAdvert();
  const path=urlFor('post',{mode:type});
  const intro=hero({title:type==='wanted'?'Post a wanted advert':'List a property',action:{label:'Post an advert',view:'post'}});
- if(mirror) return intro+`<div class="box stack"><p>Continue on LetMallow to create and preview your advert.</p><div><a class="btn primary" target="_top" href="${canonical}${e(path)}">Continue to LetMallow</a></div></div>`;
+ if(mirror&&draftState[type].step===2) return intro+advertEditor(type,draftState[type].ad,2,{signedIn:false,pending:'<p>Preview only</p>'})+`<div class="box stack"><p>Copy your draft before continuing. Submissions use the main LetMallow site. Your draft won’t be sent automatically.</p><div><a class="btn primary" target="_top" href="${canonical}${e(path)}">Continue to LetMallow</a></div></div>`;
  const draft=draftState[type];
  const restored=takeDraft(type);
  if(restored){draft.ad=restored;draft.step=2;}
@@ -415,7 +468,12 @@ main.addEventListener('click',event=>{
 async function loadAccount(view,id){
  try{const out=await api(view==='review'?'queue':'account');if(id!==renderID)return;
  if(view==='review'){
- main.innerHTML=heading('Review adverts','Check who can advertise the home, where it is and the rent and terms. For homes in Wales, check registration and licensing or any exemption that applies. Record the evidence before approving an advert.')+'<div class="rows">'+(out.ads.map(a=>'<div class="box stack"><h3>'+e(a.title)+'</h3><p>'+e(a.area)+' · '+e(a.nation)+' · '+money(a.rent)+' a month · '+e(billsText[a.bills]||'Bills to confirm')+'</p><p class="adtext">'+e(a.body)+'</p><p class="muted">Advert reference '+e(a.id)+' · '+e(advertStates[a.status]||'Status unavailable')+'</p>'+(a.proof?external(a.proof,'Private evidence link'):'<p>Ask for proof that the advertiser can let the home if you haven’t checked it yet.</p>')+'<div class="actions">'+(a.status==='live'?buttons(a.id,'data-unpublish','Unpublish'):buttons(a.id,'data-approve','Review for approval','primary')+buttons(a.id,'data-reject','Reject'))+'</div></div>').join('')||'<div class="empty">There are no adverts in the review queue.</div>')+'</div>';return;}
+ if(!state.session.reviewer||!Array.isArray(out.ads)) throw Error('Review access unavailable.');
+ main.innerHTML=heading('Review adverts','Check evidence of authority and material terms before making a decision.')+reviewPage(out.ads);
+ main.querySelectorAll('[data-row]').forEach(row=>row.addEventListener('toggle',()=>{
+   if(!row.open){row.querySelector('[data-advice]').replaceChildren();queueRevision++;}
+ }));
+ return;}
  const message=(m,canReply)=>'<div class="box stack"><h3>'+e(m.title)+'</h3><p>'+e(m.question)+'</p><b>'+e(m.answer||'Awaiting a reply')+'</b>'+(m.contact?(canReply?'<small>You shared your email with the person who sent this enquiry.</small>':'<p>Contact the advertiser at <a href="mailto:'+e(encodeURIComponent(m.contact))+'">'+e(m.contact)+'</a>.</p>'):'')+(canReply?`<button class="btn outline" data-answer="${e(m.id)}" ${m.question===contactQuestions[3]?'data-wanted-reply':''}>Reply</button>`:'')+'</div>';
  const messages = '<h2 class="results-head">'+icon('message')+' Received enquiries</h2><div class="rows">'+(out.inbox.map(m=>message(m,true)).join('')||'<p class="empty">No enquiries yet.</p>')+'</div><h2 class="results-head">'+icon('send')+' Sent enquiries</h2><div class="rows">'+(out.sent.map(m=>message(m,false)).join('')||'<p class="empty">You haven’t sent any enquiries yet.</p>')+'</div>';
  if (view === 'messages') {
@@ -449,16 +507,100 @@ function details(id){
    </aside>
  </div>`;
 }
-function openSmart(query=''){
- modal('AI search',`<p>Describe the home, location and budget you have in mind. We’ll suggest filters on this device for you to check.</p>
-   <form class="form" id="smart-form"><label>What are you looking for?
-   <textarea required name="query" maxlength="200" placeholder="A room in Bristol for up to £850 a month">${e(query)}</textarea></label>
-   <div class="actions"><button type="button" class="link-button" data-example>Use an example</button></div>
-   <button class="btn primary">${icon('spark',18)} Suggest filters</button></form>`);
- panel.querySelector('textarea').focus();
+let enabled=agentEnabled,assistant,loadingAgent,queueRevision=0;
+function disable(){
+  enabled=false;assistant?.reset();
+  document.body.classList.add('manual-only');
+  document.querySelectorAll('[data-advice]').forEach(el=>el.replaceChildren());
+  say('Assistance disabled in this tab until reload.');
 }
-
+if(!enabled) disable();
+async function assistance(){
+  if(!enabled) return;
+  try{
+    loadingAgent??=import('./agent/render.mjs');
+    const {connect}=await loadingAgent;
+    if(!enabled) return;
+    assistant??=connect({modal,panel,dialog,say,read:readFeed,disable,
+      show:(filters,message)=>{go(filters.kind==='wanted'?'wanted':'search',filters);say(message);}});
+    return assistant;
+  }catch{
+    disable();
+    modal('Use the ordinary controls','<p>Assistance couldn’t load. You can still search, edit and get help.</p><div class="actions"><button data-nav="home" class="btn outline">Search</button><button data-nav="post" class="link-button">Post an advert</button><button data-nav="guide" class="link-button">Help</button></div>');
+  }
+}
+async function openSmart(button,compare=false){
+  const version=renderID,agent=await assistance();
+  if(!agent||version!==renderID) return;
+  let current;
+  if(browseViews.includes(state.view)) current=resultFilters(state.view);
+  else if(main.querySelector('#search-form')){
+    const form=main.querySelector('#search-form'),v=fm(form);
+    current={area:outward(v.area),kind:v.kind,min:Number(v.min||0),max:Number(v.max||0),nation:null,bills:'any'};
+  }
+  agent.open(button,compare?'compare':current?'search':'',current);
+}
+async function staffCheck(button){
+  if(mirror||!enabled||!state.session.reviewer||state.view!=='review')return;
+  const revision=++queueRevision;
+  const row=button.closest('[data-row]');
+  const target=row?.querySelector('[data-advice]')||main.querySelector('#source-health');
+  target.textContent='Rechecking access…';
+  try{
+    const [out,agent,{reviewProjection},{cards}]=await Promise.all([api('queue'),assistance(),import('./agent/tools.mjs'),import('./agent/cards.mjs')]);
+    if(!agent||!enabled||revision!==queueRevision||!target.isConnected||row&&!row.open)return;
+    const context={surface:'review',authorised:true};
+    if(row){
+      const record=out.ads.find(a=>a.id===row.dataset.row);
+      if(!record||record.status!==(row.querySelector('[data-approve]')?'pending':'live')){render();return;}
+      const result=agent.controller.call('review',{selection:'active-review-row'},{...context,row:reviewProjection(record)});
+      target.innerHTML=checklist(result);
+    }else target.innerHTML=health(agent.controller.call('sources',{},context),cards,lastRead);
+  }catch{
+    if(revision===queueRevision) clearPrivate();
+  }
+}
+function clearPrivate(){
+  queueRevision++;renderID++;assistant?.reset();leave();panel.replaceChildren();
+  state.session={signedIn:false,reviewer:false,stripe:false};sessionRequest=null;
+  state.paidPasses=[];
+  for(const type of ['offer','wanted']) draftState[type]={ad:{},step:0};
+  if(sessionViews.includes(state.view)) main.innerHTML='<p class="empty">Recheck access to continue. <button class="link-button" data-refresh>Check account</button></p>';
+}
+function moderateDialog(title,desc,data){
+  if(mirror||!state.session.reviewer||state.view!=='review') return;
+  const id=renderID;
+  modal(title,`<form id="decision" class="form"><p>${e(desc)}</p>
+    <label class="check"><input required type="checkbox" name="checked"> I’ve checked this advert and confirm this decision.</label>
+    <div class="actions"><button type="button" class="btn outline" data-close>Cancel</button>
+    <button type="submit" class="btn primary">Confirm</button></div></form>`);
+  const form=panel.querySelector('#decision');
+  form.onsubmit=async ev=>{
+    ev.preventDefault();
+    const submit=form.querySelector('[type=submit]');
+    if(submit.disabled||!form.elements.checked.checked)return;
+    submit.disabled=true;
+    let sent=false;
+    try{
+      const {ads}=await api('queue');
+      if(!form.isConnected||!dialog.open||id!==renderID)return;
+      if(!ads.some(a=>a.id===data.id&&a.status===(data.decision==='unpublish'?'live':'pending'))){
+        leave();render();say('Advert changed. Queue refreshed.');return;
+      }
+      sent=true;
+      await api('moderate',data);
+      feed=null;adsRequest=null;state.ads=[];
+      if(id===renderID){leave();render();say('Your decision was saved.');}
+    }catch(err){
+      if(id!==renderID)return;
+      if(err.status===401||err.status===403||!sent){clearPrivate();return;}
+      leave();render();
+      say(err.status===409?'Advert changed. Queue refreshed.':'We couldn’t confirm that change. Check the queue before trying again.');
+    }
+  };
+}
 function formAction(title,desc,op,data){
+ if(op==='moderate') return moderateDialog(title,desc,data);
  const destructive = op === 'erase' || op === 'withdraw' || (op === 'moderate' && data.decision !== 'approve');
  modal(title,'<p>'+e(desc)+'</p><div class="actions dialog-actions"><button class="btn outline" data-close>Cancel</button><button class="btn '+(destructive?'danger':'primary')+'" id="confirm-action">Confirm</button></div>');
  document.querySelector('#confirm-action').onclick=async ev=>{ev.currentTarget.disabled=true;try{await api(op,data);leave();await loadAds();go(op==='moderate'?'review':'account');say('Your change is saved.');}catch(err){panel.querySelector('.error').textContent=err.message;document.querySelector('#confirm-action').disabled=false;}};
@@ -476,8 +618,20 @@ function simulation(key){
  }
  store.write('sim-'+state.role,s);render();say(msg);
 }
+document.addEventListener('change',async ev=>{
+  const box=ev.target.closest('[data-pick]');
+  if(box){const agent=await assistance();if(agent&&box.isConnected) agent.pick(box);}
+});
 document.addEventListener('click',async ev=>{
+ if(ev.target.closest('a[href^="/signout"]')) clearPrivate();
  const b=ev.target.closest('button,[data-nav]');if(!b)return;const d=b.dataset;
+ if('disable' in d){disable();return;}
+ if('undo' in d){assistant?.undo();return;}
+ if('compare' in d){void openSmart(b,true);return;}
+ if('queue' in d){render();return;}
+ if('check' in d||'sources' in d){void staffCheck(b);return;}
+ if('dismiss' in d){b.closest('[data-advice]').replaceChildren();return;}
+ if('leaveRow' in d){b.closest('details').open=false;return;}
  if('close' in d){leave();return;}
  if(d.scroll){
    const strip=main.querySelector('#area-strip');
@@ -544,7 +698,7 @@ document.addEventListener('click',async ev=>{
  if(d.nav){
    dropdown.open = false;
    if(d.nav==='return'){history.back();return;}
-   if(d.nav==='smart'){openSmart();return;}
+   if(d.nav==='smart'){void openSmart(b);return;}
    if(d.nav==='menu'){modal('Navigation', navigationLinks());desktopMenu.setAttribute('aria-expanded','true');return;}
    if('useSearch' in d && d.mode && !Object.keys(draftState[d.mode].ad).length) {
      const filter=resultFilters(state.view);
@@ -567,7 +721,7 @@ document.addEventListener('click',async ev=>{
  }
  if(d.save){const on=saved.includes(d.save);saved=on?saved.filter(x=>x!==d.save):[...saved,d.save];const persisted=store.write('places',saved);if(state.view==='saved')render();else reflectSaved();say((on?'Area removed.':'Area saved.')+(persisted?'':' This change lasts until you close the page.'));return;}
  if(d.role){state.role=d.role;render();main.querySelector('[data-role][aria-pressed=true]').focus({preventScroll:true});return;}if(d.sim){simulation(d.sim);return;}
- if('example' in d){panel.querySelector('textarea').value='A flat in Cardiff for up to £1,000 a month';panel.querySelector('textarea').focus();return;}
+
  if ('refresh' in d) {
    if (browseViews.includes(state.view)) {
      adsRequest = loadAds().then(refreshResults);
@@ -585,17 +739,10 @@ document.addEventListener('click',async ev=>{
  if('draft' in d){
    const f=main.querySelector('#ad-form');
    updateDraft(f);
-   const v=draftState[mode()].ad;
-   if(!v.title?.trim()||v.title.trim().length<5){say('Enter an advert title of at least five characters.');f.elements.title.focus();return;}
-   const draft=draftText(v);
-   const apply=()=>{f.elements.body.value=draft;f.elements.body.dispatchEvent(new Event('input',{bubbles:true}));f.elements.body.focus();};
-   if(v.body?.trim()){
-     modal('Replace your description?',`<p>${e(draft)}</p><div class="actions dialog-actions"><button class="btn outline" data-close>Keep my text</button><button class="btn primary" id="use-draft">Use this draft</button></div>`);
-     panel.querySelector('#use-draft').onclick=()=>{leave();apply();};
-   }else apply();
+   const agent=await assistance();
+   if(agent&&f.isConnected) reviewDraft({form:f,ad:draftState[mode()].ad,mode:mode(),modal,panel,leave,controller:agent.controller});
    return;
  }
-
  if(d.enquire||d.answer){const answer=!!d.answer;modal(answer?'Reply to enquiry':'Send a free enquiry','<p>The other person will see this message in their LetMallow inbox.</p><form class="form" id="msg-form" data-mode="'+(answer?'answer':'enquire')+'" data-id="'+e(d.answer||d.enquire)+'"><label>Message<select name="message">'+opts(answer?('wantedReply' in d?contactReplies.slice(4):contactReplies.slice(0,4)):state.ads.find(a=>a.id===d.enquire)?.kind==='wanted'?contactQuestions.slice(3):contactQuestions.slice(0,3))+'</select></label>'+(answer?'<label class="check"><input type="checkbox" name="shareContact">Share my sign-in email with the person who sent this enquiry so we can arrange a viewing.</label>':'')+'<button class="btn primary">Send message</button></form>');return;}
  if(d.withdraw){formAction('Withdraw this advert?','It will be removed along with its enquiries.','withdraw',{id:d.withdraw});return;}
  if(d.approve){formAction('Approve this advert?','Check that the advertiser has permission, the location and fixed rent are correct, and the advert includes the key terms. For homes in Wales, check registration and licensing or an applicable exemption. Approving makes the advert public.','moderate',{id:d.approve,decision:'approve',checked:true});return;}
@@ -605,39 +752,15 @@ document.addEventListener('click',async ev=>{
  try{state.coupon??={};const requestId=state.coupon[d.pay]??=crypto.randomUUID();const data=await api('checkout',{product:d.pay,requestId});location.assign(data.url);}catch(err){say(err.message);b.disabled=false;}return;}
 });
 document.addEventListener('submit',async ev=>{
- const f=ev.target;if(!['search-form','result-search','filter-form','community-filters','smart-form','ad-form','msg-form'].includes(f.id))return;ev.preventDefault();
+ const f=ev.target;if(!['search-form','result-search','filter-form','community-filters','ad-form','msg-form'].includes(f.id))return;ev.preventDefault();
  const data=fm(f);
  if (['search-form', 'result-search', 'filter-form', 'community-filters'].includes(f.id)) {
-   const selection = {...resultFilters(state.view), ...data, area: data.area.trim()};
+   const selection = {...resultFilters(state.view), ...data, area: outward(data.area)};
    const view = state.view === 'community' ? 'community' : selection.kind === 'wanted' ? 'wanted' : 'search';
-   if(view==='wanted') { selection.min=selection.min||selection.max; delete selection.max; }
+   if(view==='wanted') { selection.min=selection.min||0; delete selection.max; }
    else delete selection.min;
+   if(!('nation' in data)&&selection.area!==resultFilters(state.view).area) selection.nation=null;
    go(view, selection);
-   return;
- }
- if (f.id === 'smart-form') {
-   const button = f.querySelector('.primary');
-   button.disabled = true;
-   try {
-     const {interpret} = await import('./smart-search.mjs');
-     if (!f.isConnected || !dialog.open) return;
-     const parsed = interpret(data.query);
-     if(!parsed.area&&!parsed.max&&parsed.kind==='any'){
-       panel.querySelector('.error').textContent='We couldn’t recognise a location, property type or budget. Try adding one of these.';
-       return;
-     }
-     modal('Check your filters','<p>These are the details we recognised. Change anything we missed before searching.</p>'+searchForm({id:'filter-form',inDialog:true})+'<button class="link-button" id="edit-query">Edit your description</button>');
-     const form=panel.querySelector('form');
-     setFields(form,parsed);
-     form.querySelector('button[type=submit]').textContent='Search';
-     panel.querySelector('#edit-query').onclick=()=>openSmart(data.query);
-     form.elements.area.focus();
-
-   } catch {
-     panel.querySelector('.error').textContent = 'Smart search could not load. Try again.';
-   } finally {
-     button.disabled = false;
-   }
    return;
  }
  if(f.id==='ad-form'){
@@ -703,5 +826,14 @@ window.addEventListener('popstate',event=>{
   main.focus({preventScroll:true});
   window.scrollTo(0,event.state.y||0);
 },{capture:true});
+window.addEventListener('pagehide',clearPrivate);
+window.addEventListener('pageshow',ev=>{if(ev.persisted) render();});
+document.addEventListener('visibilitychange',()=>{
+ if(document.hidden&&state.view==='review') clearPrivate();
+ if(!document.hidden){
+   if(state.view==='review'&&!sessionRequest) render();
+   if(feed){expireRows();if(browseViews.includes(state.view)) refreshResults();}
+ }
+});
 dialog.addEventListener('click',ev=>{if(ev.target===dialog){const r=dialog.getBoundingClientRect();if(ev.clientX<r.left||ev.clientX>r.right||ev.clientY<r.top||ev.clientY>r.bottom)leave();}});
 render();

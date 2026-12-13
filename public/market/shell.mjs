@@ -8,7 +8,7 @@ const alphaBadge = '<span class="alpha">Alpha</span>';
 const navigation = [['home','Find a home'],['landlords','Find tenants'],['guide','How it works']];
 export function navigationLinks({includeShortcuts = false} = {}) {
   const pages = [
-    ['account','Your account'], ['post','Post an advert'],
+    ['smart','Ask LetMallow'], ['account','Your account'], ['post','Post an advert'],
     ['areas','All areas'], ['community','Community adverts'], ['wanted','Wanted adverts'],
     ['plans','Plans'], ['privacy','Privacy and safety'],
   ];
@@ -44,6 +44,8 @@ export function searchForm({id='search-form',inDialog=false,letting=false}={}) {
     <label class="search-field">${icon('wallet',22)}<span><b>${price}<span class="per-month"> (pcm)</span></b>
       <select name="${letting?'min':'max'}"><option value="">Any budget</option>${budgets.map(n=>`<option value="${n}">${money(n)}</option>`).join('')}</select>
     </span>${icon('down',16)}</label>
+    ${inDialog?`<label>Bills<select name="bills"><option value="any">Any bills</option><option>Included</option><option>Excluded</option><option>Part included</option><option>To confirm</option></select></label>
+    <label>Country<select name="nation"><option value="">Either</option><option>England</option><option>Wales</option></select></label>`:''}
     <button type="submit" class="btn primary">${inDialog?'Apply filters':icon('search',21)+' Search'}</button>
     ${inDialog?'<button type="reset" class="link-button">Clear filters</button>':''}
   </form>`;
@@ -75,7 +77,7 @@ export function landing(letting=false) {
     </div>
     ${searchForm({letting})}
     ${letting?`<button class="hero-shortcut" data-nav="post" data-mode="offer">${icon('plus',19)} List a property for free</button>`:
-      `<button class="hero-shortcut" data-nav="smart" aria-haspopup="dialog">${icon('spark',19)} Try AI search</button>`}
+      `<button class="hero-shortcut" data-nav="smart" aria-haspopup="dialog">${icon('spark',19)} Ask LetMallow</button>`}
   </section>
   <section class="explore" aria-labelledby="explore-title">
     <div class="section-head">
@@ -125,8 +127,9 @@ export function shell({showLanding=true,letting=false}={}) {
       <button class="link-button" data-nav="community">Community adverts</button>
       <button class="link-button" data-nav="plans">Plans</button>
       <button class="link-button" data-nav="privacy">Privacy and safety</button>
-      <a class="link-button" href="${feedback}" target="_blank" rel="noopener noreferrer">Feedback and reports ${icon('external',16)}</a>
+      <a class="link-button" href="${feedback}" target="_blank" rel="noopener noreferrer">Feedback and reports via Tally ${icon('external',16)}</a>
     </div></div>
+    <button class="link-button" data-nav="smart">Ask LetMallow</button><a class="link-button" href="mailto:codewavestudiohq@gmail.com">Email support</a>
   </footer>
   <dialog id="panel" aria-labelledby="dialog-title"><button class="circle close" aria-label="Close dialog" data-close>${icon('close',22)}</button><div id="panel-body"></div></dialog>
   <div id="notice" role="status" aria-live="polite"></div>`;

@@ -20,7 +20,7 @@ export async function requestMarketplace(action, data, {send = fetch, timeoutMs 
       throw Error(unavailable);
     }
     if (!result || typeof result !== 'object' || Array.isArray(result)) throw Error(unavailable);
-    if (!response.ok) throw Error(typeof result.error === 'string' ? result.error : unavailable);
+    if (!response.ok) throw Object.assign(Error(typeof result.error === 'string' ? result.error : unavailable),{status:response.status});
     return result;
   } catch (error) {
     if (error.name === 'TimeoutError' || error.name === 'AbortError') {
