@@ -3,10 +3,10 @@ import { outward, locations, district } from '../locations.mjs';
 import { e, icon } from '../shell.mjs';
 import { validPrice, live, scopeNote } from '../snapshot.mjs';
 import { createController } from './controller.mjs';
-import { searchArgs } from './tools.mjs';
+import { searchArgs, reviewProjection } from './tools.mjs';
 import { defaults } from './interpret.mjs';
 import { validPlan } from './policy.mjs';
-import { helpCards, areas, ons, fraud, sourceState } from './cards.mjs';
+import { cards, helpCards, areas, ons, fraud, sourceState } from './cards.mjs';
 
 const link = (href, title) =>
   `<a class="link-button" target="_blank" rel="noopener noreferrer" href="${e(href)}">${e(title)} ${icon('external', 15)}</a>`;
@@ -379,5 +379,14 @@ export function connect({ modal, panel, dialog, say, read, show, disable }) {
     else controller.selected.delete(id);
     say(controller.selected.size + ' selected. Choose Compare to see them together.');
   }
-  return { open, pick, controller, undo, reset };
+  // This local surface has no staff identity, store handle or decision callback.
+  function checkAdvert(ad) {
+    return controller.call('review', { selection: 'active-review-row' }, {
+      surface: 'demo-review', row: reviewProjection(ad),
+    });
+  }
+  function checkSources() {
+    return { result: controller.call('sources', {}, { surface: 'demo-review' }), registry: cards };
+  }
+  return { open, pick, controller, undo, reset, checkAdvert, checkSources };
 }

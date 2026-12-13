@@ -1,6 +1,10 @@
 # Operating Ask LetMallow
 
-**Development update · 1.0.0-alpha.2** — Use the [local demo instructions](../demo-alpha-2.md). In this build, both hosts simulate the marketplace in a browser tab. The authenticated reviewer, reporting and account instructions below are historical. Keep those services disconnected.
+**Development update · 1.0.0-alpha.3** — Use the [demo walkthrough](../demo-alpha-3.md). Both builds simulate the marketplace and review in one tab. Use only fictional details. Review manually if assistance is unavailable. Reset restores both sample profiles and clears decisions. No identity or staff account is needed.
+
+## Earlier operations at 1.0.0-alpha.1
+
+The authenticated reviewer, reporting and account instructions below are historical. Keep those services disconnected.
 
 [Build and code map](README.md) · [Verification and open gates](verification.md)
 
