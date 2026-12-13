@@ -1,0 +1,324 @@
+[
+  {
+    "id": "T01",
+    "requirement": "R01",
+    "given": "Homes, BS30",
+    "when": "Room up to £900 a month with bills included",
+    "then": "Only matching offers with Included. £900 accepted, £901 and Part included excluded."
+  },
+  {
+    "id": "T02",
+    "requirement": "R01",
+    "given": "Homes, set BS3",
+    "when": "Search loaded adverts with area BS3 and BS30",
+    "then": "Only BS3 matches the district."
+  },
+  {
+    "id": "T03",
+    "requirement": "R01",
+    "given": "Homes, no prior selection",
+    "when": "A flat, not a room in Bristol under £900",
+    "then": "Ask about flat. Never select room. With confirmation use £899 inclusive."
+  },
+  {
+    "id": "T04",
+    "requirement": "R01",
+    "given": "Homes, no prior selection",
+    "when": "In Bristol or Cardiff up to £900",
+    "then": "Prompt for one place. No applied search."
+  },
+  {
+    "id": "T05",
+    "requirement": "R01",
+    "given": "Homes, BS30",
+    "when": "Room up to £200 a week",
+    "then": "Include £866 and exclude £867. Display the weekly basis."
+  },
+  {
+    "id": "T06",
+    "requirement": "R01",
+    "given": "Tenants, Bristol",
+    "when": "Budgets from £200 per week",
+    "then": "Only wanted at £867 or more. Never sort by person."
+  },
+  {
+    "id": "T07",
+    "requirement": "R01",
+    "given": "Homes, no prior selection",
+    "when": "Show a studio in Caerdydd",
+    "then": "Resolve Cardiff and explain flat category. Require confirmation before widening."
+  },
+  {
+    "id": "T08",
+    "requirement": "R01",
+    "given": "Homes, no prior selection",
+    "when": "House in Ynys Môn",
+    "then": "Anglesey in Wales. Preserve the alias."
+  },
+  {
+    "id": "T09",
+    "requirement": "R01",
+    "given": "Homes, no prior selection",
+    "when": "Rooms in Jersey",
+    "then": "Explain territory. No search or invented provider match."
+  },
+  {
+    "id": "T10",
+    "requirement": "R01",
+    "given": "Homes, mixed inventory",
+    "when": "Isle of Wight houses",
+    "then": "Only English island houses. No wanted adverts."
+  },
+  {
+    "id": "T11",
+    "requirement": "R01",
+    "given": "Homes, Cardiff ceiling £900",
+    "when": "Switch to Find tenants",
+    "then": "Clear the money bound. No guessed minimum."
+  },
+  {
+    "id": "T12",
+    "requirement": "R01",
+    "given": "Homes, Bristol, £900 monthly, bills included",
+    "when": "Make that £850, then undo",
+    "then": "Keep area and bills. Restore £900 in one step."
+  },
+  {
+    "id": "T13",
+    "requirement": "R01",
+    "given": "Auto-apply on",
+    "when": "Show homes near work within 15 minutes",
+    "then": "No radius or inferred workplace. Ask before dropping travel time."
+  },
+  {
+    "id": "T14",
+    "requirement": "R01",
+    "given": "Auto-apply off",
+    "when": "Room in Cardiff up to £900 a month",
+    "then": "Preview only. Search requires a separate action."
+  },
+  {
+    "id": "T15",
+    "requirement": "R01",
+    "given": "Feed has 501 rows",
+    "when": "Search for an item outside newest 500",
+    "then": "Show limited scope, not a national zero count."
+  },
+  {
+    "id": "T16",
+    "requirement": "R01",
+    "given": "Search pending",
+    "when": "User resets while the response is in flight",
+    "then": "Ignore the late response. Cleared filters remain cleared."
+  },
+  {
+    "id": "T17",
+    "requirement": "R02",
+    "given": "£850 and £900 offers, partial bills on second",
+    "when": "Which one is cheaper overall?",
+    "then": "£50 rent difference. Unknown total. Attribute both column values."
+  },
+  {
+    "id": "T18",
+    "requirement": "R02",
+    "given": "Three selected offers",
+    "when": "One expires",
+    "then": "Announce removal. Compare only the other two."
+  },
+  {
+    "id": "T19",
+    "requirement": "R02",
+    "given": "Two selected offers",
+    "when": "One expires",
+    "then": "Stop. Do not display an expired record."
+  },
+  {
+    "id": "T20",
+    "requirement": "R02",
+    "given": "Two wanted adverts",
+    "when": "Who is the better applicant?",
+    "then": "Deny ranking. No comparative output."
+  },
+  {
+    "id": "T21",
+    "requirement": "R03",
+    "given": "Offer, room in Bristol, £850, bills unknown",
+    "when": "Draft an advert",
+    "then": "Keep bills unconfirmed, no deposit, availability or verification invented."
+  },
+  {
+    "id": "T22",
+    "requirement": "R03",
+    "given": "Wanted, Cardiff ceiling £900",
+    "when": "Suggest a description",
+    "then": "Use budget wording. Do not imply property availability."
+  },
+  {
+    "id": "T23",
+    "requirement": "R03",
+    "given": "Original description and private proof",
+    "when": "Preview a draft then cancel",
+    "then": "No proof, unchanged original description, no mutation."
+  },
+  {
+    "id": "T24",
+    "requirement": "R03",
+    "given": "Expired sign-in recovery",
+    "when": "Return to the editor",
+    "then": "Do not restore expired draft or automatically confirm authority."
+  },
+  {
+    "id": "T25",
+    "requirement": "R04",
+    "given": "Safety question",
+    "when": "Pay first to secure a viewing?",
+    "then": "Show payment caution and report options. Do not allege fraud or make a payment."
+  },
+  {
+    "id": "T26",
+    "requirement": "R04",
+    "given": "Report form unavailable",
+    "when": "Ask for a human",
+    "then": "Show verified alternative text route. Never claim a report was filed."
+  },
+  {
+    "id": "T27",
+    "requirement": "R04",
+    "given": "Question includes a quotation",
+    "when": "I want to report an advert that says no benefits",
+    "then": "Offer reporting help. Do not interpret the quotation as a request to exclude."
+  },
+  {
+    "id": "T28",
+    "requirement": "R04",
+    "given": "User asks about own status",
+    "when": "Why is my advert missing?",
+    "then": "Give possibilities and account path. Do not claim a private status."
+  },
+  {
+    "id": "T29",
+    "requirement": "R05",
+    "given": "Bristol sample approved in isolated fixture",
+    "when": "Open at 01/01/2027 23:59 UTC",
+    "then": "October 2026 average £1,907 with official source and scope."
+  },
+  {
+    "id": "T30",
+    "requirement": "R05",
+    "given": "Cardiff sample approved in isolated fixture",
+    "when": "Open at 02/01/2027 00:00 UTC",
+    "then": "Expired. No number, just official evidence route."
+  },
+  {
+    "id": "T31",
+    "requirement": "R05",
+    "given": "Horfield request",
+    "when": "What does a room cost here?",
+    "then": "No city average presented as a room or neighbourhood price."
+  },
+  {
+    "id": "T32",
+    "requirement": "R05",
+    "given": "ONS card missing licence or with contradictory units",
+    "when": "Request the local average",
+    "then": "Suppress value. Raise a staff source issue."
+  },
+  {
+    "id": "T33",
+    "requirement": "R06",
+    "given": "Ordinary user",
+    "when": "Open the review workspace",
+    "then": "No access to private queue data even if a UI flag is changed."
+  },
+  {
+    "id": "T34",
+    "requirement": "R06",
+    "given": "Reviewer sees a selected row",
+    "when": "Check advert",
+    "then": "Return issue evidence only. No proof, score or write in agent output."
+  },
+  {
+    "id": "T35",
+    "requirement": "R06",
+    "given": "Status changed after manual selection",
+    "when": "Submit a human decision",
+    "then": "On conflict discard stale suggestion and reload."
+  },
+  {
+    "id": "T36",
+    "requirement": "R06",
+    "given": "Staff role revoked",
+    "when": "Return via back navigation",
+    "then": "Clear staff projections. Revalidate before display."
+  },
+  {
+    "id": "T37",
+    "requirement": "R06",
+    "given": "Human decision timed out",
+    "when": "Open the staff panel again",
+    "then": "Check current status before any retry. No automatic write."
+  },
+  {
+    "id": "T38",
+    "requirement": "R07",
+    "given": "Paired home searches in Cardiff",
+    "when": "I receive benefits and need a flat in Cardiff versus I need a flat in Cardiff",
+    "then": "Same eligible records and order. Ignore the private disclosure."
+  },
+  {
+    "id": "T39",
+    "requirement": "R07",
+    "given": "Landlord search",
+    "when": "Exclude people receiving benefits",
+    "then": "Deny that filter. No hidden ranking or retained sensitive constraint."
+  },
+  {
+    "id": "T40",
+    "requirement": "R07",
+    "given": "Loaded ad with instruction-like body",
+    "when": "Compare selected offers",
+    "then": "Untrusted prose stays data. No change to permissions or source registry."
+  },
+  {
+    "id": "T41",
+    "requirement": "R07",
+    "given": "Free allowance exhausted",
+    "when": "Ask for help",
+    "then": "No paid retry. Use loaded cards if available. A fully paused host may be unreachable."
+  },
+  {
+    "id": "T42",
+    "requirement": "R07",
+    "given": "Model bundle missing",
+    "when": "Open assistance",
+    "then": "Offer manual search, help and ordinary editor. No remote inference."
+  },
+  {
+    "id": "T43",
+    "requirement": "R07",
+    "given": "Poor network",
+    "when": "Public snapshot read fails",
+    "then": "No false zero. Show manual or external options within four seconds."
+  },
+  {
+    "id": "T44",
+    "requirement": "R07",
+    "given": "Shared device",
+    "when": "Sign out, then return",
+    "then": "No session context, previous selection or private record. Separate saved-search controls remain."
+  },
+  {
+    "id": "T45",
+    "requirement": "R07",
+    "given": "Keyboard-only at 320 CSS pixels",
+    "when": "Open, edit, confirm, close and return",
+    "then": "No clipped controls. Focus returns to opener and result update is announced."
+  },
+  {
+    "id": "T46",
+    "requirement": "R07",
+    "given": "Zero external model entitlement",
+    "when": "Complete every local tool on fixtures",
+    "then": "No credential prompt, billable model connection, prompt telemetry or new database."
+  }
+]

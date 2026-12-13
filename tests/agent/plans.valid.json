@@ -1,0 +1,78 @@
+[
+  {
+    "version": 1,
+    "turn": 1,
+    "tool": "search",
+    "args": {
+      "mode": "homes",
+      "kind": "room",
+      "nation": "England",
+      "area": "BS30",
+      "maxPcm": 900,
+      "bills": "Included"
+    }
+  },
+  {
+    "version": 1,
+    "turn": 2,
+    "tool": "search",
+    "args": {
+      "mode": "tenants",
+      "kind": "wanted",
+      "nation": "England",
+      "area": "Bristol",
+      "minPcm": 900,
+      "bills": "any"
+    }
+  },
+  {
+    "version": 1,
+    "turn": 3,
+    "tool": "compare",
+    "args": {
+      "ids": [
+        "A",
+        "B"
+      ]
+    }
+  },
+  {
+    "version": 1,
+    "turn": 4,
+    "tool": "draft",
+    "args": {
+      "mode": "offer",
+      "selection": "active-form"
+    }
+  },
+  {
+    "version": 1,
+    "turn": 5,
+    "tool": "help",
+    "args": {
+      "topic": "safety"
+    }
+  },
+  {
+    "version": 1,
+    "turn": 6,
+    "tool": "area",
+    "args": {
+      "areaId": "W06000015"
+    }
+  },
+  {
+    "version": 1,
+    "turn": 7,
+    "tool": "review",
+    "args": {
+      "selection": "active-review-row"
+    }
+  },
+  {
+    "version": 1,
+    "turn": 8,
+    "tool": "sources",
+    "args": {}
+  }
+]

@@ -1,0 +1,142 @@
+[
+  {
+    "version": 1,
+    "turn": 1,
+    "tool": "search",
+    "status": "ok",
+    "facts": [
+      {
+        "field": "advertId",
+        "value": "A",
+        "sourceId": "ad:A"
+      },
+      {
+        "field": "truncated",
+        "value": false,
+        "sourceId": "feed:homes"
+      }
+    ],
+    "sourceIds": [],
+    "reasonCodes": [],
+    "next": [
+      "show-results",
+      "edit"
+    ]
+  },
+  {
+    "version": 1,
+    "turn": 2,
+    "tool": "search",
+    "status": "empty",
+    "facts": [
+      {
+        "field": "advertId",
+        "value": "A",
+        "sourceId": "ad:A"
+      },
+      {
+        "field": "truncated",
+        "value": false,
+        "sourceId": "feed:homes"
+      }
+    ],
+    "sourceIds": [
+      "feed:homes"
+    ],
+    "reasonCodes": [
+      "NO_MATCH"
+    ],
+    "next": [
+      "edit",
+      "open-provider"
+    ]
+  },
+  {
+    "version": 1,
+    "turn": 1,
+    "tool": "search",
+    "status": "ok",
+    "facts": [
+      {
+        "field": "advertId",
+        "value": "A",
+        "sourceId": "ad:A"
+      },
+      {
+        "field": "truncated",
+        "value": false,
+        "sourceId": "feed:homes"
+      }
+    ],
+    "sourceIds": [
+      "ad:A",
+      "feed:homes"
+    ],
+    "reasonCodes": [],
+    "next": [
+      "moderate"
+    ]
+  },
+  {
+    "version": 1,
+    "turn": 7,
+    "tool": "review",
+    "status": "ok",
+    "facts": [
+      {
+        "field": "issueCode",
+        "value": "PRICE",
+        "sourceId": "check:price"
+      },
+      {
+        "field": "checklistId",
+        "value": "price-review",
+        "sourceId": "check:price"
+      }
+    ],
+    "sourceIds": [
+      "check:price"
+    ],
+    "reasonCodes": [],
+    "next": [
+      "open-review"
+    ],
+    "proof": "x"
+  },
+  {
+    "version": 1,
+    "turn": 1,
+    "tool": "search",
+    "status": "ok",
+    "facts": [
+      {
+        "field": "owner",
+        "value": "A",
+        "sourceId": "ad:A"
+      }
+    ],
+    "sourceIds": [
+      "ad:A",
+      "feed:homes"
+    ],
+    "reasonCodes": [],
+    "next": [
+      "show-results",
+      "edit"
+    ]
+  },
+  {
+    "version": 1,
+    "turn": 12,
+    "tool": null,
+    "status": "denied",
+    "facts": [],
+    "sourceIds": [],
+    "reasonCodes": [
+      "DISCRIMINATION"
+    ],
+    "next": [
+      "show-results"
+    ]
+  }
+]

@@ -1,0 +1,377 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "LetMallow v1 local plan. Permission and intent checks are separate.",
+  "oneOf": [
+    {
+      "type": "object",
+      "properties": {
+        "version": {
+          "const": 1
+        },
+        "turn": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 2147483647
+        },
+        "tool": {
+          "const": "search"
+        },
+        "args": {
+          "oneOf": [
+            {
+              "type": "object",
+              "properties": {
+                "mode": {
+                  "const": "homes"
+                },
+                "kind": {
+                  "enum": [
+                    "any",
+                    "room",
+                    "flat",
+                    "house"
+                  ]
+                },
+                "area": {
+                  "type": "string",
+                  "minLength": 0,
+                  "maxLength": 80
+                },
+                "nation": {
+                  "enum": [
+                    null,
+                    "England",
+                    "Wales"
+                  ]
+                },
+                "bills": {
+                  "enum": [
+                    "any",
+                    "Included",
+                    "Excluded",
+                    "Part included",
+                    "To confirm"
+                  ]
+                },
+                "maxPcm": {
+                  "anyOf": [
+                    {
+                      "type": "integer",
+                      "minimum": 1,
+                      "maximum": 100000
+                    },
+                    {
+                      "const": null
+                    }
+                  ]
+                }
+              },
+              "additionalProperties": false,
+              "required": [
+                "mode",
+                "kind",
+                "area",
+                "nation",
+                "bills",
+                "maxPcm"
+              ]
+            },
+            {
+              "type": "object",
+              "properties": {
+                "mode": {
+                  "const": "tenants"
+                },
+                "kind": {
+                  "const": "wanted"
+                },
+                "area": {
+                  "type": "string",
+                  "minLength": 0,
+                  "maxLength": 80
+                },
+                "nation": {
+                  "enum": [
+                    null,
+                    "England",
+                    "Wales"
+                  ]
+                },
+                "bills": {
+                  "enum": [
+                    "any",
+                    "Included",
+                    "Excluded",
+                    "Part included",
+                    "To confirm"
+                  ]
+                },
+                "minPcm": {
+                  "anyOf": [
+                    {
+                      "type": "integer",
+                      "minimum": 1,
+                      "maximum": 100000
+                    },
+                    {
+                      "const": null
+                    }
+                  ]
+                }
+              },
+              "additionalProperties": false,
+              "required": [
+                "mode",
+                "kind",
+                "area",
+                "nation",
+                "bills",
+                "minPcm"
+              ]
+            }
+          ]
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "version",
+        "turn",
+        "tool",
+        "args"
+      ]
+    },
+    {
+      "type": "object",
+      "properties": {
+        "version": {
+          "const": 1
+        },
+        "turn": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 2147483647
+        },
+        "tool": {
+          "const": "compare"
+        },
+        "args": {
+          "type": "object",
+          "properties": {
+            "ids": {
+              "type": "array",
+              "minItems": 2,
+              "maxItems": 3,
+              "uniqueItems": true,
+              "items": {
+                "type": "string",
+                "pattern": "^[A-Za-z0-9_-]{1,64}$"
+              }
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "ids"
+          ]
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "version",
+        "turn",
+        "tool",
+        "args"
+      ]
+    },
+    {
+      "type": "object",
+      "properties": {
+        "version": {
+          "const": 1
+        },
+        "turn": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 2147483647
+        },
+        "tool": {
+          "const": "draft"
+        },
+        "args": {
+          "type": "object",
+          "properties": {
+            "mode": {
+              "enum": [
+                "offer",
+                "wanted"
+              ]
+            },
+            "selection": {
+              "const": "active-form"
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "mode",
+            "selection"
+          ]
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "version",
+        "turn",
+        "tool",
+        "args"
+      ]
+    },
+    {
+      "type": "object",
+      "properties": {
+        "version": {
+          "const": 1
+        },
+        "turn": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 2147483647
+        },
+        "tool": {
+          "const": "help"
+        },
+        "args": {
+          "type": "object",
+          "properties": {
+            "topic": {
+              "enum": [
+                "safety",
+                "report",
+                "provider",
+                "lookup",
+                "field",
+                "account",
+                "contact",
+                "human",
+                "privacy",
+                "limits"
+              ]
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "topic"
+          ]
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "version",
+        "turn",
+        "tool",
+        "args"
+      ]
+    },
+    {
+      "type": "object",
+      "properties": {
+        "version": {
+          "const": 1
+        },
+        "turn": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 2147483647
+        },
+        "tool": {
+          "const": "area"
+        },
+        "args": {
+          "type": "object",
+          "properties": {
+            "areaId": {
+              "enum": [
+                "E06000023",
+                "W06000015",
+                "other"
+              ]
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "areaId"
+          ]
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "version",
+        "turn",
+        "tool",
+        "args"
+      ]
+    },
+    {
+      "type": "object",
+      "properties": {
+        "version": {
+          "const": 1
+        },
+        "turn": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 2147483647
+        },
+        "tool": {
+          "const": "review"
+        },
+        "args": {
+          "type": "object",
+          "properties": {
+            "selection": {
+              "const": "active-review-row"
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "selection"
+          ]
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "version",
+        "turn",
+        "tool",
+        "args"
+      ]
+    },
+    {
+      "type": "object",
+      "properties": {
+        "version": {
+          "const": 1
+        },
+        "turn": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 2147483647
+        },
+        "tool": {
+          "const": "sources"
+        },
+        "args": {
+          "type": "object",
+          "properties": {},
+          "additionalProperties": false,
+          "required": []
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "version",
+        "turn",
+        "tool",
+        "args"
+      ]
+    }
+  ]
+}
