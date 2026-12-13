@@ -46,7 +46,7 @@ const clamp = (value, min, max) => Math.max(min, Math.min(max, value));
 
 export function createRentalMap(container) {
   container.innerHTML = `
-    <p class="map-intro" id="map-help">Select an area to see matching adverts or browse rental searches. Pins show approximate areas.</p>
+    <p class="map-intro" id="map-help">Select an area to see matching demo adverts. Pins show approximate areas.</p>
     <div class="map-area-field" hidden>
       <label for="map-area">Map area</label>
       <select id="map-area"><option value="">Choose an area</option></select>
@@ -62,7 +62,7 @@ export function createRentalMap(container) {
       </div>
       <span class="map-credit">Natural Earth</span>
     </div>
-    <p class="empty" id="map-empty" hidden>No mapped areas match this search. Check the list for adverts and rental websites.</p>
+    <p class="empty" id="map-empty" hidden>No mapped areas match this search. Check the list for demo adverts.</p>
     <div class="map-info" id="map-info" hidden></div>
     <span class="visually-hidden" role="status" id="map-status"></span>`;
   const areaSelect = container.querySelector('#map-area');
@@ -133,8 +133,8 @@ export function createRentalMap(container) {
     const name = label(group.place);
     const count = group.adverts.length;
     const list = count ? `<ul>${group.adverts.slice(0, 3).map(ad => `<li><button class="link-button" type="button" data-ad="${e(ad.id)}">${e(ad.title)} · ${money(ad.rent)}/month</button></li>`).join('')}</ul>` : '';
-    const summary = loadState.loading ? 'Loading community adverts…' : loadState.failed ? 'Community adverts are unavailable'
-      : count === 1 ? '1 matching community advert' : count + ' matching community adverts';
+    const summary = loadState.loading ? 'Loading demo adverts…' : loadState.failed ? 'Demo adverts are unavailable'
+      : count === 1 ? '1 matching demo advert' : count + ' matching demo adverts';
     info.innerHTML = `<h3>${e(name)}</h3><p>${summary}</p>${list}
       <button class="btn outline" type="button" data-map-area="${e(name)}">${community ? 'Filter adverts to' : 'Search in'} ${e(name)}</button>`;
     if (announce) status.textContent = name + '. ' + summary + '.';

@@ -1,4 +1,3 @@
-export { backup as support } from '../assistance.mjs';
 export const fraud = 'https://www.reportfraud.police.uk/rental-fraud/';
 export const ons = 'https://www.ons.gov.uk/explore-local-statistics/';
 const published = '2026-11-18';
@@ -38,15 +37,15 @@ const topics = {
     'L16',
   ],
   report: [
-    'Copy the advert reference and describe the concern in the report form. Opening the form does not send a report.',
+    'Reporting is unavailable in this simulation. All adverts are fictional and no report is sent.',
     'P7',
   ],
   account: [
-    'An advert might be awaiting review, expired or removed. Open Your account to check its status.',
+    'An advert might be awaiting review, expired or removed. Open Sample accounts and select the profile that submitted it.',
     'P4',
   ],
   contact: [
-    'Open the advert and choose Send a free enquiry. You choose the question and when to send it. Sign-in is required.',
+    'Open an advert and choose Try an enquiry. Switch sample profiles in Messages to reply in the same tab.',
     'P4',
   ],
   privacy: [
@@ -54,7 +53,7 @@ const topics = {
     'P3',
   ],
   provider: [
-    'External searches open another website. Enter the filters again and check rent and availability.',
+    'Search results use fictional adverts only. The demo does not check other rental websites.',
     'P3',
   ],
   field: [
@@ -67,7 +66,7 @@ const topics = {
     'P2',
   ],
   human: [
-    'Use the report form or email Codewave Studio. Include only the details needed for your question.',
+    'There is no live support in this simulation. Open How the demo works for instructions.',
     'P7',
   ],
 };

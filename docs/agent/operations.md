@@ -1,5 +1,7 @@
 # Operating Ask LetMallow
 
+**Development update · 1.0.0-alpha.2** — Use the [local demo instructions](../demo-alpha-2.md). In this build, both hosts simulate the marketplace in a browser tab. The authenticated reviewer, reporting and account instructions below are historical. Keep those services disconnected.
+
 [Build and code map](README.md) · [Verification and open gates](verification.md)
 
 ## Release decision on 13/12/2026

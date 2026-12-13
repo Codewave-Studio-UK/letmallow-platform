@@ -1,6 +1,6 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {requestMarketplace} from '../public/market/client-api.mjs';
+import {requestMarketplace} from '../market/client-api.mjs';
 import {marketStore} from '../market/store.mjs';
 
 test('marketplace client keeps writes same-origin and does not retry a denied request', async()=>{

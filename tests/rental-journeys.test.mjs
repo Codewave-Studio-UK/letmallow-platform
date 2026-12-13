@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {shell,landing,searchForm} from '../public/market/shell.mjs';
-import {advertEditor,previewAdvert,rememberDraft,takeDraft} from '../public/market/advert-editor.mjs';
+import {advertEditor,previewAdvert,chooseAdvert} from '../public/market/advert-editor.mjs';
 import {proposal,defaults} from '../public/market/agent/interpret.mjs';
 function interpret(text) {
   const {area,kind,max}=proposal(text).filters??defaults(false);
@@ -54,29 +54,19 @@ test('draft preview escapes supplied content and omits reviewer evidence',()=>{
   assert.match(drafting(publicForm(sample),'offer').body,/£850 a month/);
   assert.match(drafting(publicForm({...sample,kind:'wanted'}),'wanted').body,/My budget is up to £850/);
 });
-test('a draft is previewable before sign-in but only a signed-in user sees submission and consent',()=>{
-  const guest=advertEditor('offer',sample,2,{signedIn:false,signInUrl:'/signin'});
-  assert.match(guest,/Sign in to continue/);
-  assert.doesNotMatch(guest,/Submit for review|name="authority"/);
-  const signed=advertEditor('offer',sample,2,{signedIn:true});
-  assert.match(signed,/Submit for review/);
-  assert.match(signed,/required type="checkbox" name="authority"/);
-  assert.doesNotMatch(signed,/openrent/);
-  assert.doesNotMatch(advertEditor('wanted',{},1,{}),/name="proof"/);
+test('both previews ask for fictional details and offer local submission without authentication',()=>{
+  for (const mode of ['offer', 'wanted']) {
+    const preview=advertEditor(mode, {...sample,kind:mode==='wanted'?'wanted':'room'}, 2);
+    assert.match(preview,/Submit for demo review/);
+    assert.match(preview,/required type="checkbox" name="fictional"/);
+    assert.doesNotMatch(preview,/openrent|Sign in|name="authority"|data-resume/);
+    assert.doesNotMatch(advertEditor(mode, sample, 1),/name="proof"/);
+  }
 });
-test('the sign-in handover is one-use, mode-specific and time-limited',t=>{
-  const data=new Map();
-  const before=Object.getOwnPropertyDescriptor(globalThis,'sessionStorage');
-  Object.defineProperty(globalThis,'sessionStorage',{configurable:true,value:{
-    setItem:(key,value)=>data.set(key,value), getItem:key=>data.get(key)??null,removeItem:key=>data.delete(key)
-  }});
-  t.after(()=>{if(before)Object.defineProperty(globalThis,'sessionStorage',before);else delete globalThis.sessionStorage;});
-  assert.ok(rememberDraft('offer',sample));
-  assert.equal(takeDraft('wanted'),undefined);
-  assert.deepEqual(takeDraft('offer'),sample);
-  assert.equal(takeDraft('offer'),undefined);
-  rememberDraft('offer',sample);
-  const later=Date.now()+31*60000;
-  t.mock.method(Date,'now',()=>later);
-  assert.equal(takeDraft('offer'),undefined);
+test('the demo shell identifies examples, provides a reset and has no account or payment hand-off',()=>{
+  const html = shell()+chooseAdvert();
+  assert.match(html,/Fictional homes and profiles/);
+  assert.match(html,/Photos are examples/);
+  assert.match(html,/data-reset-demo/);
+  assert.doesNotMatch(html,/sign[ -]?in|data-nav="plans"|checkout|mailto:|tally\.so/i);
 });

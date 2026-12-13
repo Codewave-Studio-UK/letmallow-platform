@@ -1,4 +1,4 @@
-import {plans} from '../public/market/domain.mjs';
+import {plans} from './plans.mjs';
 import {assert,DAY,readBounded} from './rules.mjs';
 export const ready=env=>/^sk_test_/.test(env.STRIPE_TEST_SECRET_KEY||'')&&/^whsec_/.test(env.STRIPE_TEST_WEBHOOK_SECRET||'');
 export async function checkout(db,user,b,env,origin,now,send=fetch){

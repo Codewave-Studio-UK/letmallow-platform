@@ -64,5 +64,5 @@ export function scopeNote(feed) {
   if (!feed) return '';
   if (feed.truncated) return 'I checked the latest 500 adverts. There may be others.';
   if (feed.legacy) return 'Loaded adverts only. The feed does not confirm full coverage.';
-  return 'Checked the current LetMallow feed. Availability can change.';
+  return 'These fictional adverts are for the demo only.';
 }
