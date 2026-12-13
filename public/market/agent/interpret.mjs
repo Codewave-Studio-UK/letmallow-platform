@@ -247,6 +247,8 @@ export function interpret(text, task, base) {
     return { task: 'help', topic: 'account' };
   if (/\b(welsh|cymraeg)\b/i.test(text) && /\b(help|speak|answer|understand)\b/i.test(text))
     return { task: 'help', topic: 'limits' };
+  if (/\b(?:a human|human (?:help|support)|(?:speak|talk) to someone|(?:email|contact) support)\b/i.test(text))
+    return { task: 'help', topic: 'human' };
   if (task === 'search') return proposal(text, base);
   const s = normalise(text);
   if (task === 'area') {

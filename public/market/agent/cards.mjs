@@ -1,4 +1,4 @@
-export const support = 'mailto:codewavestudiohq@gmail.com';
+export { backup as support } from '../assistance.mjs';
 export const fraud = 'https://www.reportfraud.police.uk/rental-fraud/';
 export const ons = 'https://www.ons.gov.uk/explore-local-statistics/';
 const published = '2026-11-18';

@@ -1,3 +1,4 @@
+import {backup} from './assistance.mjs';
 import {places, label, feedback, date, money} from './domain.mjs';
 import {icon} from './icons.mjs';
 
@@ -129,7 +130,7 @@ export function shell({showLanding=true,letting=false}={}) {
       <button class="link-button" data-nav="privacy">Privacy and safety</button>
       <a class="link-button" href="${feedback}" target="_blank" rel="noopener noreferrer">Feedback and reports via Tally ${icon('external',16)}</a>
     </div></div>
-    <button class="link-button" data-nav="smart">Ask LetMallow</button><a class="link-button" href="mailto:codewavestudiohq@gmail.com">Email support</a>
+    <button class="link-button" data-nav="smart">Ask LetMallow</button><a class="link-button" href="${backup}">Email support</a>
   </footer>
   <dialog id="panel" aria-labelledby="dialog-title"><button class="circle close" aria-label="Close dialog" data-close>${icon('close',22)}</button><div id="panel-body"></div></dialog>
   <div id="notice" role="status" aria-live="polite"></div>`;

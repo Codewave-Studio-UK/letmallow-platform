@@ -143,6 +143,9 @@ def exercise(page, site):
     question(page, 'Pay before viewing in Cardiff?')
     assert 'Pause before paying' in page.inner_text('#agent-output')
     assert page.get_attribute('.agent-support a[href^=mailto]', 'href') == 'mailto:codewavestudiohq@gmail.com'
+    question(page, 'Ask for a human')
+    expect(page.locator('#agent-output')).to_contain_text('Text support')
+    assert page.get_attribute('.agent-support a[href^=mailto]', 'href') == 'mailto:codewavestudiohq@gmail.com'
     page.click('[data-task=area]')
     assert 'ONS' in page.inner_text('#agent-output') and '£' not in page.inner_text('#agent-output')
     assert '9AA' not in page.evaluate('JSON.stringify(localStorage)+JSON.stringify(sessionStorage)')
@@ -191,7 +194,7 @@ def exercise(page, site):
 
 
 def staff(page):
-    global reviewer
+    global reviewer, pending
     page.goto(private+'/?view=review')
     page.click('.review-row summary')
     page.click('[data-check]')
@@ -217,7 +220,34 @@ def staff(page):
     page.click('#decision button[type=submit]')
     expect(page.locator('#staff-panel')).to_contain_text('No adverts')
     assert writes == ['moderate']
-    print('Reviewer recheck, revocation, no automatic decisions and conflict recovery passed',flush=True)
+    # Simulate a lost response after a human decision, then check the queue.
+    pending = True
+    page.reload()
+    page.click('.review-row summary')
+    page.click('[data-approve]')
+    page.check('#decision input')
+    page.evaluate("""() => {
+        const send=window.fetch;
+        window.fetch=(url,init)=>{
+          if(url!='/api/moderate') return send(url,init);
+          window.attempts=(window.attempts||0)+1;
+          return Promise.reject(new DOMException('no reply','TimeoutError'));
+        };
+    }""")
+    reads = calls.count(private+'/api/queue')
+    page.click('#decision button[type=submit]')
+    expect(page.locator('#notice')).to_contain_text('Check the queue')
+    page.wait_for_selector('.review-row')
+    assert calls.count(private+'/api/queue') >= reads+2
+    assert page.evaluate('window.attempts') == 1
+    # A new page or bfcache restore must both require fresh authorisation.
+    page.goto(private)
+    reviewer = False
+    page.go_back()
+    expect(page.locator('main')).not_to_contain_text('Double room')
+    assert not page.locator('[data-row], [href*=openrent]').count()
+    reviewer = True
+    print('Reviewer denial on back, conflict, timeout and no automatic retries passed',flush=True)
 
 
 def resilience(browser):
@@ -264,6 +294,27 @@ def resilience(browser):
     print('Blocked storage, cancelled turn, stalled read and local rollback passed',flush=True)
 
 
+def rollback(browser, site):
+    # Serve the built module with the release switch off, leaving both builds intact.
+    page = browser.new_page()
+    page.set_default_timeout(10000)
+    page.on('pageerror', lambda e:errors.append(str(e)))
+    page.route('**/*',handle)
+    config = Path('public/market/assistance.mjs').read_text().replace('agentEnabled = true','agentEnabled = false')
+    page.route('**/market/assistance.mjs',lambda route: route.fulfill(body=config,content_type='text/javascript'))
+    calls.clear()
+    page.goto(site)
+    page.wait_for_selector('body.manual-only')
+    assert page.is_hidden('.hero-shortcut')
+    page.click('#search-form button[type=submit]')
+    page.wait_for_selector('[data-save-search]')
+    page.goto(site+'/?view=post&mode=offer')
+    page.wait_for_selector('#ad-form')
+    assert not any('/agent/' in url for url in calls)
+    page.close()
+    print('Manual search and editor with the build switch off passed on',site,flush=True)
+
+
 def run():
     with sync_playwright() as p:
         browser = p.chromium.launch(executable_path=os.getenv('CHROMIUM') or None)
@@ -277,6 +328,7 @@ def run():
             if site==private:
                 staff(page)
             page.close()
+            rollback(browser,site)
         resilience(browser)
         browser.close()
         assert not errors,errors

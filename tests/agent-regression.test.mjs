@@ -115,3 +115,10 @@ test('negated types with adjectives never become suggestions', () => {
     assert.equal(parse(text).status, 'clarify');
   }
 });
+
+test('R04 · a request for a human works from search even when the form is unavailable', () => {
+  for (const wording of ['Ask for a human', 'I need to speak to someone', 'Email support please']) {
+    assert.deepEqual(parse(wording), { task: 'help', topic: 'human' });
+  }
+  assert.equal(parse('Ask for a human about paying before a viewing').topic, 'safety');
+});
