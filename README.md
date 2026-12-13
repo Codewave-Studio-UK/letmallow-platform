@@ -4,6 +4,10 @@ Residential rental alpha for England and Wales, including islands, by Codewave S
 
 [Canonical GitHub repository](https://github.com/Codewave-Studio-UK/letmallow-platform) · [Project status and next steps](docs/project-status.md) · [06/11/2026 delivery evidence](docs/alpha-increment-2026-11-06.md) · [Open the alpha](https://cws-demo-letmallow-alpha.hollowcarat.chatgpt.site) · [Feedback and reports](https://tally.so/r/8NzzzY) · [Delivery specification](docs/alpha-specification.md) · [Name checks](docs/research/brand-screen.md)
 
+## Ask LetMallow · 1.0.0-alpha.1
+
+The development branch contains the local assistant for rental searches, comparisons, editable adverts, help, official area lookups and manual reviewer checks. The existing published Alpha link above may run an older build. See the [developer guide](docs/agent/README.md), [verification record and open gates](docs/agent/verification.md) and [operator instructions](docs/agent/operations.md) before using this build.
+
 ## Running the project
 
 Use Node 24. The portable static front end and the service tests use Node built-ins. The framework build uses the tracked pnpm lockfile and the Sites starter toolchain. The test suite creates a fresh SQLite database in memory for each scenario.
@@ -17,7 +21,7 @@ The second command produces `netlify-dist/`. It contains the public search, loca
 
 ## App versioning
 
-Use the version in [package.json](package.json) to identify the app build. During the `0.1.0` alpha, advance the numeric suffix for each sprint that delivers a new app build. Record the version in the sprint specification and its pull request.
+Use the version in [package.json](package.json) to identify the app build. The owner chose a new major Alpha for the shared agent after `0.1.0-alpha.10`. During the `1.0.0` Alpha, check `dev` and advance the numeric prerelease suffix for each new build. Update the reviewer panel, release notes and pull request together. A stable release needs separate acceptance. See [Semantic Versioning](https://semver.org/).
 
 ## Hosting and operating the alpha
 
