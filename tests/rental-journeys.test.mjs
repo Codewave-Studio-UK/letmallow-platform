@@ -1,8 +1,13 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {shell,landing,searchForm} from '../public/market/shell.mjs';
-import {advertEditor,previewAdvert,draftText,rememberDraft,takeDraft} from '../public/market/advert-editor.mjs';
-import {interpret} from '../public/market/smart-search.mjs';
+import {advertEditor,previewAdvert,rememberDraft,takeDraft} from '../public/market/advert-editor.mjs';
+import {proposal,defaults} from '../public/market/agent/interpret.mjs';
+function interpret(text) {
+  const {area,kind,max}=proposal(text).filters??defaults(false);
+  return {area,kind,max};
+}
+import {drafting,publicForm} from '../public/market/agent/tools.mjs';
 import {match} from '../public/market/domain.mjs';
 
 const sample={kind:'room',area:'Clifton, Bristol BS8',nation:'England',rent:850,bills:'Included',
@@ -35,9 +40,9 @@ test('renter maximum and landlord minimum include exact matches without leaking 
   assert.ok(!match({...sample,area:'BS30'},{...renter,area:'BS3'}));
 });
 test('search handles common plurals, bedroom counts, Welsh names and postcode districts',()=>{
-  assert.deepEqual(interpret('Rooms near Swansea under £180 per week'),{kind:'room',area:'Swansea',max:780});
+  assert.deepEqual(interpret('Rooms near Swansea under £180 per week'),{kind:'room',area:'Swansea',max:779});
   assert.deepEqual(interpret('2 bedroom house near Caerdydd for £1.3k'),{kind:'house',area:'Cardiff',max:1300});
-  assert.deepEqual(interpret('room in bs30 under £950'),{kind:'room',area:'BS30',max:950});
+  assert.deepEqual(interpret('room in bs30 under £950'),{kind:'room',area:'BS30',max:949});
   assert.equal(interpret('A room in a shared house').kind,'room');
   assert.equal(interpret('One bedroom apartment in Bristol').kind,'flat');
   assert.equal(interpret('A sunny garden').area,'');
@@ -46,8 +51,8 @@ test('draft preview escapes supplied content and omits reviewer evidence',()=>{
   const html=previewAdvert({...sample,title:'<img src=demo>',body:'<b>hello</b>'});
   assert.doesNotMatch(html,/<img|<b>|openrent/);
   assert.match(html,/&lt;img/);
-  assert.match(draftText(sample),/£850 a month/);
-  assert.match(draftText({...sample,kind:'wanted'}),/My budget is £850/);
+  assert.match(drafting(publicForm(sample),'offer').body,/£850 a month/);
+  assert.match(drafting(publicForm({...sample,kind:'wanted'}),'wanted').body,/My budget is up to £850/);
 });
 test('a draft is previewable before sign-in but only a signed-in user sees submission and consent',()=>{
   const guest=advertEditor('offer',sample,2,{signedIn:false,signInUrl:'/signin'});

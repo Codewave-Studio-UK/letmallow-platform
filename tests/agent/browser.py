@@ -93,6 +93,13 @@ def exercise(page, site):
     page.focus('.hero-shortcut')
     page.keyboard.press('Enter')
     page.wait_for_selector('#agent-question')
+    if os.environ.get('AXE_JS'):
+        page.evaluate(Path(os.environ['AXE_JS']).read_text())
+        problems=page.evaluate("""async()=> (await axe.run(document.querySelector('dialog'), {
+          runOnly: {type:'tag',values:['wcag2a','wcag2aa','wcag21a','wcag21aa','wcag22aa']}})).violations
+          .map(v=>[v.id,v.nodes.map(n=>n.target)])""")
+        assert not problems, problems
+        print('Dialog accessibility scan passed',flush=True)
     check_width(page)
     assert not page.is_checked('input[name=auto]')
     page.keyboard.press('Escape')
@@ -213,6 +220,50 @@ def staff(page):
     print('Reviewer recheck, revocation, no automatic decisions and conflict recovery passed',flush=True)
 
 
+def resilience(browser):
+    page = browser.new_page(viewport={'width':320,'height':640})
+    page.set_default_timeout(10000)
+    page.on('pageerror', lambda e:errors.append(str(e)))
+    page.route('**/*',handle)
+    page.add_init_script("""
+    for (const key of ['localStorage','sessionStorage']) {
+      Object.defineProperty(window,key,{get(){throw new DOMException('disabled','SecurityError')}});
+    }
+    const send=window.fetch;
+    window.fetch=(url,init)=>{
+      if(url!='/api/homes') return send(url,init);
+      return new Promise((resolve,reject)=>{
+        window.finishFeed=()=>resolve(Response.json({ads:[],truncated:false,serverNow:1}));
+        init.signal.addEventListener('abort',()=>reject(init.signal.reason));
+      });
+    };
+    """)
+    page.goto(public)
+    page.click('.hero-shortcut')
+    page.check('[name=auto]')
+    question(page,'Flat in Bristol up to £940 pcm')
+    page.wait_for_function('!!window.finishFeed')
+    page.click('[data-assist=clear]')
+    page.evaluate('window.finishFeed()')
+    assert page.url == public+'/' and not page.is_checked('[name=auto]')
+    assert page.is_visible('#agent-question')
+    page.reload()
+    page.click('.hero-shortcut')
+    page.check('[name=auto]')
+    question(page, 'Room in Bristol up to £850 a month')
+    page.wait_for_selector('[data-assist=retry]', timeout=4000)
+    assert page.url == public+'/'
+    page.click('[data-assist=disable]')
+    expect(page.locator('.hero-shortcut')).to_be_hidden()
+    assert page.is_visible('#search-form')
+    page.click('#search-form button[type=submit]')
+    page.wait_for_selector('[data-save-search]')
+    page.click('[data-save-search]')
+    assert 'close the page' in page.inner_text('#notice')
+    page.close()
+    print('Blocked storage, cancelled turn, stalled read and local rollback passed',flush=True)
+
+
 def run():
     with sync_playwright() as p:
         browser = p.chromium.launch(executable_path=os.getenv('CHROMIUM') or None)
@@ -226,6 +277,7 @@ def run():
             if site==private:
                 staff(page)
             page.close()
+        resilience(browser)
         browser.close()
         assert not errors,errors
         print('No page errors, CSP violations or external traffic')

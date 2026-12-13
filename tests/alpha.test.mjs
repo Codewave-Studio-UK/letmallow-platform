@@ -3,7 +3,11 @@ import assert from 'node:assert/strict';
 import {readFileSync,readdirSync} from 'node:fs';
 import {DatabaseSync} from 'node:sqlite';
 import {handle} from '../market/api.mjs';
-import {interpret} from '../public/market/smart-search.mjs';
+import {proposal,defaults} from '../public/market/agent/interpret.mjs';
+function interpret(text) {
+  const {area,kind,max}=proposal(text).filters??defaults(false);
+  return {area,kind,max};
+}
 import {findPlace,limits,match,places} from '../public/market/domain.mjs';
 import {neonStore} from '../market/store.mjs';
 import {ready} from '../market/stripe.mjs';
@@ -28,7 +32,7 @@ test('signed test checkout reconciles a fixed amount and webhook replay once',as
  const event={type:'checkout.session.completed',created:now,livemode:false,data:{object:{id:'cs_test_example',mode:'payment',livemode:false,payment_status:'paid',client_reference_id:id,metadata:{order:id,product:'renter'},amount_total:600,currency:'gbp'}}};
  const signer=async(event,time=now,wrong=false)=>{const raw=JSON.stringify(event),enc=new TextEncoder(),key=await crypto.subtle.importKey('raw',enc.encode(env.STRIPE_TEST_WEBHOOK_SECRET),{name:'HMAC',hash:'SHA-256'},false,['sign']);const mac=Buffer.from(await crypto.subtle.sign('HMAC',key,enc.encode(time+'.'+raw))).toString('hex');const req=new Request(origin+'/api/stripe-webhook',{method:'POST',headers:{'stripe-signature':'t='+time+',v1='+(wrong?'0'.repeat(64):mac)},body:raw});return (await handle(req,{db:x.d,user:null,env,now})).status;};
  assert.equal(await signer(event,now,true),400);assert.equal(await signer(event,now-400),400);assert.equal(await signer({...event,livemode:true}),400);assert.equal(await signer(event),200);assert.equal(await signer(event),200);assert.equal((await x.call('account',renter))[1].passes.length,1);event.data.object.amount_total=1;assert.equal(await signer(event),400);});
-test('smart search, Welsh place names, budgets, unknown terms and licence links',()=>{assert.deepEqual(interpret('A flat in Cardiff under £1,000'),{area:'Cardiff',kind:'flat',max:1000});assert.equal(interpret('A room in London under £150 pw').max,650);assert.equal(interpret('studio in Swansea under £1.2k').area,'Swansea');assert.equal(findPlace('Ynys Môn').id,'anglesey');assert.equal(interpret('trees').kind,'any');assert(match(fixture,{area:'Cardiff',kind:'room',max:750}));assert(!match(fixture,{area:'Bristol',kind:'room',max:900}));assert.equal(places.length,6);assert.equal(limits('landlord',false).ads,1);assert(limits('renter',true).responses>limits('renter',false).responses);});
+test('smart search, Welsh place names, budgets, unknown terms and licence links',()=>{assert.deepEqual(interpret('A flat in Cardiff under £1,000'),{area:'Cardiff',kind:'flat',max:999});assert.equal(interpret('A room in London under £150 pw').max,649);assert.equal(interpret('studio in Swansea under £1.2k').area,'Swansea');assert.equal(findPlace('Ynys Môn').id,'anglesey');assert.equal(interpret('trees').kind,'any');assert(match(fixture,{area:'Cardiff',kind:'room',max:750}));assert(!match(fixture,{area:'Bristol',kind:'room',max:900}));assert.equal(places.length,6);assert.equal(limits('landlord',false).ads,1);assert(limits('renter',true).responses>limits('renter',false).responses);});
 test('Neon adapter parameterises statements and keeps credentials server-side',async()=>{let captured;const db=neonStore('postgresql://demo:example@ep-test.eu-west-2.aws.neon.tech/demo',async(url,init)=>{captured=[url,JSON.parse(init.body)];return Response.json({rows:[{id:'ok'}],rowCount:1});});assert.deepEqual(await db.rows('SELECT id FROM ads WHERE id=?',['one']),[{id:'ok'}]);assert.equal(captured[0],'https://api.eu-west-2.aws.neon.tech/sql');assert.equal(captured[1].query,'SELECT id FROM ads WHERE id=$1');assert.throws(()=>neonStore('postgresql://u:p@invalid.example/test'));});
 
 test('agent feed uses a stable 500-row boundary, even at a single timestamp',async()=>{
