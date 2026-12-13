@@ -149,3 +149,90 @@ test('browser modules have no marketplace transport, live sign-in, billing or da
     assert.doesNotMatch(source, /\/api\/|sign(in|out)-with-chatgpt|mailto:|tally\.so|data-pay|data-sim|data-nav="plans"|\b(fetch|sendBeacon|XMLHttpRequest|WebSocket)\s*\(/, file);
   }
 });
+
+function decision(demo, id, action, confirmed = true) {
+  const { status } = demo.reviewQueue().find((ad) => ad.id === id);
+  return { session: demo.session, id, status, action, confirmed };
+}
+
+test('manual decisions are shared by both profiles and only approval opens search and enquiries', () => {
+  const { open } = fixture();
+  const demo = open();
+  const home = demo.submit(draft);
+  const wanted = demo.submit({ ...draft, kind: 'wanted' });
+  assert.equal(demo.role, 'renter');
+  const approve = decision(demo, home, 'approve');
+  demo.reviewQueue()[1].status = 'live';
+  assert.equal(demo.pending().length, 2);
+  assert.throws(() => demo.decide({ ...approve, confirmed: false }));
+  assert.throws(() => demo.decide({ ...approve, confirmed: 'true' }));
+  assert.throws(() => demo.decide({ ...approve, action: 'unpublish' }));
+  assert.throws(() => demo.decide({ ...approve, action: 'unknown' }));
+  assert.equal(demo.feed().ads.length, 14);
+  assert.equal(demo.decide(approve), 'live');
+  assert.equal(demo.decide(decision(demo, wanted, 'reject')), 'rejected');
+  assert.equal(demo.role, 'renter');
+  assert.equal(demo.account().ads[0].status, 'rejected');
+  assert.throws(() => demo.enquire(wanted, contactQuestions[3]));
+  const next = open();
+  assert.deepEqual(next.pending(), []);
+  assert.equal(next.reviewQueue().some((a) => a.id === wanted), false);
+  assert.equal(next.feed().ads[0].id, home);
+  assert.equal(next.feed().ads.length, 15);
+  assert.throws(() => next.decide(decision(next, home, 'reject')));
+  next.toggle('homes', home);
+  next.enquire(home, contactQuestions[1]);
+  const message = next.account().sent[0].id;
+  assert.equal(next.decide(decision(next, home, 'unpublish')), 'unpublished');
+  next.select('landlord');
+  assert.throws(() => next.reply(message, contactReplies[0]));
+  const restored = open();
+  assert.equal(restored.account().ads[0].status, 'unpublished');
+  assert.deepEqual(restored.saved('homes'), []);
+  assert.ok(!restored.account().inbox.some((m) => m.id === message));
+  assert.ok(!restored.feed().ads.some((a) => a.id === home));
+  assert.throws(() => restored.enquire(home, contactQuestions[0]));
+  restored.withdraw(home);
+  assert.ok(!open().account().ads.some((a) => a.id === home));
+});
+
+test('a changed status, withdrawal, reset and expiry invalidate outstanding decisions', (t) => {
+  const demo = fixture().open();
+  const id = demo.submit(draft);
+  const approve = decision(demo, id, 'approve');
+  demo.decide(decision(demo, id, 'reject'));
+  assert.equal(demo.decide(approve), 'stale');
+  assert.equal(demo.account().ads[0].status, 'rejected');
+  const second = demo.submit(draft);
+  const late = decision(demo, second, 'approve');
+  demo.withdraw(second);
+  assert.equal(demo.decide(late), 'stale');
+  const unpublish = decision(demo, 'garden', 'unpublish');
+  demo.reset();
+  assert.equal(demo.decide(unpublish), 'stale');
+  assert.equal(demo.feed().ads.length, 14);
+  const expiring = decision(demo, demo.submit(draft), 'approve');
+  const expiry = demo.pending()[0].expires;
+  t.mock.method(Date, 'now', () => expiry * 1000);
+  assert.equal(demo.decide(expiring), 'stale');
+  assert.deepEqual(demo.reviewQueue(), []);
+  assert.equal(demo.account().ads[0].status, 'pending');
+});
+
+for (const size of [151, 501]) {
+  test('oldest of ' + size + ' published adverts stays reviewable at equal timestamps', () => {
+    const { entries, open } = fixture();
+    open();
+    const data = JSON.parse(entries.get(demoKey));
+    data.messages = [];
+    data.records = Array.from({ length: size }, (_, i) => ({ ...data.records[0], id: 'row-' + (size - i) }));
+    entries.set(demoKey, JSON.stringify(data));
+    const demo = open();
+    assert.equal(demo.feed().ads.length, Math.min(500, size));
+    assert.equal(demo.reviewQueue().length, size);
+    assert.equal(demo.reviewQueue().at(-1).id, 'row-1');
+    assert.equal(demo.decide(decision(demo, 'row-1', 'unpublish')), 'unpublished');
+    assert.ok(!open().reviewQueue().some((ad) => ad.id === 'row-1'));
+    assert.equal(open().feed().truncated, false);
+  });
+}

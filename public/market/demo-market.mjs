@@ -7,6 +7,7 @@ export const profiles = Object.freeze({ renter: 'Alex', landlord: 'Sam' });
 export const ownerOf = (ad) => ad.kind === 'wanted' ? 'renter' : 'landlord';
 export const enquirerFor = (ad) => ad.kind === 'wanted' ? 'landlord' : 'renter';
 const lifetime = 30 * 86400;
+const outcomes = { pending: { approve: 'live', reject: 'rejected' }, live: { unpublish: 'unpublished' } };
 const now = () => Math.floor(Date.now() / 1000);
 const reference = () => 'demo-' + crypto.getRandomValues(new Uint32Array(2)).join('-');
 
@@ -99,7 +100,7 @@ function restore(raw) {
   if (!Array.isArray(data.records)) throw Error('Invalid sample records');
   const records = new Map();
   for (const ad of data.records) {
-    if (!validId(ad.id) || records.has(ad.id) || !['live', 'pending'].includes(ad.status) ||
+    if (!validId(ad.id) || records.has(ad.id) || !['live', 'pending', 'rejected', 'unpublished'].includes(ad.status) ||
         !Number.isSafeInteger(ad.created) || ad.created < 0 || ad.expires !== ad.created + lifetime ||
         ad.expires > 8640000000000 || !validFields(ad)) throw Error('Invalid sample advert');
     content(ad);
@@ -141,6 +142,10 @@ export function createDemo(openStorage = () => sessionStorage) {
   }
 
   const active = (id) => state.records.find((ad) => ad.id === id && ad.expires > now());
+  function removeRelated(id) {
+    state.messages = state.messages.filter((m) => m.advert !== id);
+    state.homes = state.homes.filter((value) => value !== id);
+  }
   return {
     get session() { return state.session; },
     get persistent() { return Boolean(storage); },
@@ -167,6 +172,22 @@ export function createDemo(openStorage = () => sessionStorage) {
     },
     feed: () => feedFor(state.records),
     pending: () => structuredClone(state.records.filter((a) => a.status === 'pending' && a.expires > now())),
+    // Both profiles share the simulation. Keep insertion order even when dates tie.
+    reviewQueue() {
+      const time = now();
+      return structuredClone(state.records.filter((ad) => ad.expires > time && Object.hasOwn(outcomes, ad.status)));
+    },
+    decide({ session, id, status, action, confirmed }) {
+      const ad = active(id);
+      // Records cannot be edited or reopened. Reset can reuse sample IDs.
+      if (session !== state.session || !ad || ad.status !== status) return 'stale';
+      if (confirmed !== true || !Object.hasOwn(outcomes, status) || !Object.hasOwn(outcomes[status], action))
+        throw Error('Choose and confirm a valid demo decision.');
+      ad.status = outcomes[status][action];
+      if (ad.status === 'unpublished') removeRelated(id);
+      save();
+      return ad.status;
+    },
     account() {
       const ads = state.records.filter((a) => ownerOf(a) === state.role);
       const inbox = [], sent = [];
@@ -190,8 +211,7 @@ export function createDemo(openStorage = () => sessionStorage) {
       const ad = state.records.find((a) => a.id === id);
       if (!ad || ownerOf(ad) !== state.role) throw Error('This advert is unavailable for this profile.');
       state.records = state.records.filter((a) => a.id !== id);
-      state.messages = state.messages.filter((m) => m.advert !== id);
-      state.homes = state.homes.filter((value) => value !== id);
+      removeRelated(id);
       save();
     },
     enquire(id, question) {

@@ -46,7 +46,7 @@ def handle(route):
     if (not url.startswith((public+'/', private+'/')) or req.method != 'GET'
             or parts.path.startswith(('/api/', '/signin', '/signout', '/callback'))
             or req.resource_type in ('fetch', 'xhr', 'eventsource', 'ping', 'websocket')
-            or req.post_data or any(x in url for x in ('BS30', 'Cardiff', 'Bristol', 'demo-copy'))
+            or req.post_data or any(x in url for x in ('BS30', 'Cardiff', 'Bristol', 'demo-copy', 'lookup-canary', 'row-1'))
             or (parts.path == '/' and set(parse_qs(parts.query)) - {'view', 'mode', 'id'})):
         errors.append('Unexpected request during demo')
         return route.abort()
@@ -56,10 +56,23 @@ def handle(route):
     return route.continue_()
 
 
+def observe(page):
+    def check_console(message):
+        if any(x in message.text for x in ('Content Security Policy', 'demo-copy', 'lookup-canary')):
+            errors.append('Unexpected console output')
+    page.on('pageerror', lambda _: errors.append('Page error'))
+    page.on('console', check_console)
+    page.on('websocket', lambda _: errors.append('Unexpected WebSocket'))
+    page.route('**/*', handle)
+
+
 def check_boundaries():
     # Separate loopback probes, never counted as browser traffic.
     assert not Path('netlify-dist/_redirects').exists()
     for action in ('homes', 'session', 'account', 'queue', 'enquire', 'submit', 'moderate', 'checkout'):
+        # Rapid connections can catch the local Wrangler proxy restarting.
+        # Space the probes. Keep the exact 404 contract and never retry a write.
+        time.sleep(0.35)
         data = None if action in ('homes', 'session', 'account', 'queue') else b'{}'
         req = urllib.request.Request(private+'/api/'+action, data=data, headers={'Content-Type':'application/json'})
         try:
@@ -81,6 +94,16 @@ def question(page, text):
     page.click('#agent-question button')
 
 
+def scan(page, selector):
+    if os.environ.get('AXE_JS'):
+        page.evaluate(Path(os.environ['AXE_JS']).read_text())
+        problems=page.evaluate("""async selector => (await axe.run(document.querySelector(selector), {
+          runOnly: {type:'tag',values:['wcag2a','wcag2aa','wcag21a','wcag21aa','wcag22aa']}})).violations
+          .map(v=>[v.id,v.nodes.map(n=>n.target)])""", selector)
+        assert not problems, problems
+        print('Accessibility scan passed',selector,flush=True)
+
+
 def exercise(page, site):
     global missing
     print('Testing', site, flush=True)
@@ -92,13 +115,7 @@ def exercise(page, site):
     page.focus('.hero-shortcut')
     page.keyboard.press('Enter')
     page.wait_for_selector('#agent-question')
-    if os.environ.get('AXE_JS'):
-        page.evaluate(Path(os.environ['AXE_JS']).read_text())
-        problems=page.evaluate("""async()=> (await axe.run(document.querySelector('dialog'), {
-          runOnly: {type:'tag',values:['wcag2a','wcag2aa','wcag21a','wcag21aa','wcag22aa']}})).violations
-          .map(v=>[v.id,v.nodes.map(n=>n.target)])""")
-        assert not problems, problems
-        print('Dialog accessibility scan passed',flush=True)
+    scan(page, 'dialog')
     check_width(page)
     assert not page.is_checked('input[name=auto]')
     page.keyboard.press('Escape')
@@ -339,18 +356,185 @@ def journeys(page, site):
     assert not page.locator('main [data-open-search], main [data-ad], main [data-save]').count()
     assert page.evaluate("sessionStorage.getItem('lm-resume-offer')") == 'untouched'
     assert 'OldTown' in page.evaluate("localStorage.getItem('lm-searches')")
-    for route in ('plans', 'review', 'checkout'):
+    for route in ('plans', 'checkout'):
         page.goto(site+'/?view='+route)
         expect(page.locator('#search-form')).to_be_visible()
         assert not page.locator('[href*=signin],[href*=mailto],[data-pay],[data-sim],[data-nav=plans],#staff-panel').count()
     print('Both profiles, save, reply, minimum, islands, preview, pending, withdrawal and reset passed', flush=True)
 
 
+def lookup(page, reference):
+    page.fill('#review-lookup input', reference)
+    page.click('#review-lookup button')
+    expect(page.locator('#review-list h2')).to_contain_text('Reference lookup')
+
+
+def decide(page, action):
+    page.click('[data-decision="'+action+'"]:visible')
+    expect(page.locator('#review-decision [name=confirmed]')).not_to_be_checked()
+    page.check('#review-decision [name=confirmed]')
+    check_width(page)
+    page.click('#review-decision [type=submit]')
+    expect(page.locator('#review-result')).to_be_focused()
+
+
+def review(page, site):
+    reset(page)
+    home = submit(page, site, 'offer')
+    wanted = submit(page, site, 'wanted')
+    page.click('main [data-nav=review]')
+    expect(page.locator('h1')).to_have_text('Simulated administrator')
+    expect(page.locator('[data-queue=pending] span')).to_have_text('2')
+    expect(page.locator('[data-queue=live] span')).to_have_text('14')
+    check_width(page)
+    assert not page.locator('main [name=proof],main [href],main [data-role]').count()
+    lookup(page, 'lookup-canary')
+    expect(page.locator('#review-list')).to_contain_text('No pending or published')
+    expect(page.locator('[data-decision]')).to_have_count(0)
+    assert page.url == site+'/?view=review'
+    page.reload()
+    expect(page.locator('#review-lookup input')).to_have_value('')
+    page.click('[data-sources]')
+    expect(page.locator('#source-health')).to_contain_text(version)
+    page.click('#source-health [data-dismiss]')
+    lookup(page, home)
+    expect(page.locator('[data-row]')).to_have_count(1)
+    page.click('[data-check]')
+    expect(page.locator('[data-advice]').first).to_contain_text('Welsh occupation contracts')
+    check_width(page)
+    scan(page, '#staff-panel')
+    page.click('[data-dismiss]')
+    page.click('[data-leave-row]')
+    expect(page.locator('[data-row] summary')).to_be_focused()
+    page.click('[data-row] summary')
+    page.click('[data-decision=approve]')
+    expect(page.locator('#review-decision')).to_contain_text(home)
+    scan(page, 'dialog')
+    page.click('#review-decision [type=submit]')
+    expect(page.locator('#review-decision')).to_be_visible()
+    page.check('#review-decision [name=confirmed]')
+    page.click('#review-decision [data-close]')
+    expect(page.locator('[data-decision=approve]')).to_be_focused()
+    page.click('[data-decision=reject]')
+    page.keyboard.press('Escape')
+    expect(page.locator('[data-decision=reject]')).to_be_focused()
+    page.click('footer [data-nav=community]')
+    expect(page.locator('main')).not_to_contain_text('demo-copy')
+    page.click('footer [data-nav=review]')
+    lookup(page, home)
+    decide(page, 'approve')
+    expect(page.locator('#review-result')).to_contain_text('Approved')
+    page.click('#review-result button')
+    expect(page.locator('#community-results')).to_contain_text('demo-copy offer')
+    page.reload()
+    expect(page.locator('#community-results')).to_contain_text('demo-copy offer')
+    expect(page.locator('#community-results')).not_to_contain_text('demo-copy wanted')
+    page.click('[data-save-home="'+home+'"]')
+    page.click('[data-ad="'+home+'"]')
+    page.click('[data-enquire]')
+    page.click('#msg-form button')
+    expect(page.locator('main')).to_contain_text('demo-copy offer')
+    page.click('footer [data-nav=review]')
+    lookup(page, home)
+    expect(page.locator('[data-row]')).to_contain_text('Published')
+    decide(page, 'unpublish')
+    expect(page.locator('#review-result')).to_contain_text('Unpublished')
+    page.reload()
+    page.click('footer [data-nav=account]')
+    expect(page.locator('[data-role=renter]')).to_have_attribute('aria-pressed','true')
+    page.click('[data-role=landlord]')
+    expect(page.locator('article').filter(has_text='demo-copy offer')).to_contain_text('Unpublished')
+    page.click('main [data-nav=messages]')
+    expect(page.locator('main')).not_to_contain_text('demo-copy offer')
+    page.click('footer [data-nav=review]')
+    lookup(page, wanted)
+    page.click('[data-check]')
+    page.wait_for_selector('[data-dismiss]')
+    page.click('[data-disable]')
+    expect(page.locator('[data-check]')).to_be_hidden()
+    expect(page.locator('[data-dismiss]')).to_have_count(0)
+    decide(page, 'reject')
+    expect(page.locator('#review-result')).to_contain_text('Rejected')
+    page.reload()
+    page.click('main [data-nav=account]')
+    page.click('[data-role=renter]')
+    expect(page.locator('article').filter(has_text='demo-copy wanted')).to_contain_text('Rejected')
+    page.click('footer [data-nav=community]')
+    expect(page.locator('main')).not_to_contain_text('demo-copy')
+    page.goto(site+'/?view=saved')
+    expect(page.locator('main')).not_to_contain_text('demo-copy')
+    page.goto(site+'/?view=advert&id='+home)
+    expect(page.locator('main')).to_contain_text('Advert unavailable')
+    reset(page)
+    ref = submit(page, site, 'wanted')
+    page.click('main [data-nav=review]')
+    lookup(page, ref)
+    decide(page, 'approve')
+    page.click('#review-result button')
+    expect(page.locator('#community-results')).to_contain_text('demo-copy wanted')
+    page.click('footer [data-nav=account]')
+    page.click('[data-withdraw="'+ref+'"]')
+    page.click('#confirm-action')
+    page.click('footer [data-nav=review]')
+    lookup(page, ref)
+    expect(page.locator('[data-row]')).to_have_count(0)
+    page.click('footer [data-nav=community]')
+    expect(page.locator('main')).not_to_contain_text('demo-copy')
+    print('Assisted checks, cancellation, approval, search, unpublish, rejection and withdrawal passed', flush=True)
+
+
+def older_records(page, site):
+    reset(page)
+    page.click('footer [data-nav=review]')
+    for size in (151, 501):
+        # Equal timestamps, oldest insertion last. Only the isolated test tab is seeded.
+        page.evaluate("""size => {
+          const key = 'letmallow-demo-v1';
+          const data = JSON.parse(sessionStorage.getItem(key));
+          data.messages = [];
+          data.records = Array.from({length:size}, (_,i) => ({
+            ...data.records[0], id:'row-'+(size-i), title:'Fictional home '+(size-i)
+          }));
+          sessionStorage.setItem(key, JSON.stringify(data));
+        }""", size)
+        page.reload()
+        page.click('[data-queue=live]')
+        expect(page.locator('[data-queue=live] span')).to_have_text(str(size))
+        if size == 151:
+            for _ in range(15):
+                page.click('[data-page="1"]')
+            expect(page.locator('[data-row=row-1]')).to_be_visible()
+            expect(page.locator('[data-page="1"]')).to_have_count(0)
+            page.click('[data-page="-1"]')
+        lookup(page, 'row-1')
+        expect(page.locator('[data-row=row-1]')).to_be_visible()
+        check_width(page)
+        decide(page, 'unpublish')
+        page.reload()
+        expect(page.locator('[data-queue=live] span')).to_have_text(str(size-1))
+        lookup(page, 'row-1')
+        expect(page.locator('[data-row]')).to_have_count(0)
+    reset(page)
+    page.click('footer [data-nav=review]')
+    expect(page.locator('[data-queue=live] span')).to_have_text('14')
+    lookup(page, 'garden')
+    page.click('[data-decision=unpublish]')
+    page.check('[name=confirmed]')
+    now = page.evaluate('Date.now()')
+    page.clock.set_fixed_time((now / 1000) + 31*86400)
+    page.click('#review-decision [type=submit]')
+    expect(page.locator('#review-result')).to_contain_text('No decision was applied')
+    expect(page.locator('[data-queue=live] span')).to_have_text('0')
+    page.clock.set_fixed_time(now / 1000)
+    page.reload()
+    expect(page.locator('[data-queue=live] span')).to_have_text('14')
+    print('Pagination, lookup, oldest of 151 and 501, reset and stale confirmation passed', flush=True)
+
+
 def resilience(browser, site):
     page = browser.new_page(viewport={'width':320,'height':700})
     page.set_default_timeout(8000)
-    page.on('pageerror', lambda e: errors.append(str(e)))
-    page.route('**/*', handle)
+    observe(page)
     page.add_init_script('''
     for (const key of ['localStorage','sessionStorage']) {
       Object.defineProperty(window,key,{get(){throw new DOMException('disabled','SecurityError')}});
@@ -384,19 +568,24 @@ def resilience(browser, site):
     page.check('[name=fictional]')
     page.click('#ad-form [type=submit]')
     expect(page.locator('main')).to_contain_text('Pending review')
+    page.click('main [data-nav=review]')
+    page.click('[data-row] summary')
+    expect(page.locator('[data-check]')).to_be_hidden()
+    decide(page, 'approve')
+    page.click('#review-result button')
+    expect(page.locator('#community-results')).to_contain_text('demo-copy blocked')
     page.reload()
     expect(page.locator('main')).not_to_contain_text('demo-copy')
     expect(page.locator('#storage-note')).to_contain_text('until reload')
     page.close()
-    print('Blocked storage, manual enquiry, submission and reload passed', flush=True)
+    print('Blocked storage, manual enquiry, submission, approval, search and reload passed', flush=True)
 
 
 def rollback(browser, site):
     # Serve the built module with the release switch off, leaving both builds intact.
     page = browser.new_page()
     page.set_default_timeout(10000)
-    page.on('pageerror', lambda e:errors.append(str(e)))
-    page.route('**/*',handle)
+    observe(page)
     config = Path('public/market/assistance.mjs').read_text().replace('agentEnabled = true','agentEnabled = false')
     page.route('**/market/assistance.mjs',lambda route: route.fulfill(body=config,content_type='text/javascript'))
     calls.clear()
@@ -407,9 +596,17 @@ def rollback(browser, site):
     page.wait_for_selector('[data-save-search]')
     page.goto(site+'/?view=post&mode=offer')
     page.wait_for_selector('#ad-form')
+    ref = submit(page, site, 'offer')
+    page.click('main [data-nav=review]')
+    lookup(page, ref)
+    expect(page.locator('[data-check]')).to_be_hidden()
+    expect(page.locator('[data-sources]')).to_be_hidden()
+    decide(page, 'approve')
+    page.click('#review-result button')
+    expect(page.locator('#community-results')).to_contain_text('demo-copy offer')
     assert not any('/agent/' in url for url in calls)
     page.close()
-    print('Manual search and editor with the build switch off passed on',site,flush=True)
+    print('Manual search, editor and review with the build switch off passed on',site,flush=True)
 
 
 def run():
@@ -418,12 +615,12 @@ def run():
         for site, width in [(public,320),(private,1280)]:
             page = browser.new_page(viewport={'width':width,'height':820})
             page.set_default_timeout(12000)
-            page.on('pageerror',lambda e:errors.append(str(e)))
-            page.on('console', lambda m: errors.append(m.text) if 'Content Security Policy' in m.text else None)
-            page.route('**/*',handle)
+            observe(page)
             exercise(page,site)
             journeys(page,site)
             reset_history(page,site)
+            review(page,site)
+            older_records(page,site)
             resilience(browser, site)
             page.close()
             rollback(browser,site)

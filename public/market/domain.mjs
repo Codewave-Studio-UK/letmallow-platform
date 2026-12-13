@@ -12,7 +12,7 @@ export const billsText = {
   'Part included': 'Some bills included',
   'To confirm': 'Bills to confirm',
 };
-export const advertStates = { pending: 'Pending review', live: 'Published', rejected: 'Removed from publication', expired: 'Expired' };
+export const advertStates = { pending: 'Pending review', live: 'Published', rejected: 'Rejected', unpublished: 'Unpublished', expired: 'Expired' };
 export function match(a,f){
  return Boolean(placeMatches(a,f) && (!f.bills || f.bills==='any' || a.bills===f.bills) &&
    (f.kind==='any'?a.kind!=='wanted':a.kind===f.kind) &&

@@ -218,3 +218,19 @@ test('R01/R07 · turn cancellation, limited questions, one undo, mode and idle r
   assert.equal(c.selected.size, 0);
   assert.equal(searchArgs(c.filters).maxPcm, null);
 });
+
+test('simulated checks use a selected projection without live authority or decision tools', () => {
+  const row = reviewProjection({ ...advert, nation: 'Wales', expires: now / 1000 + 600 });
+  const simulation = { surface: 'demo-review', row };
+  const result = invoke(review, simulation);
+  assert.equal(result.status, 'ok');
+  assert.equal(result.facts[0].value, 'wales-review');
+  assert.deepEqual(result.next, ['open-review', 'dismiss']);
+  assert.doesNotMatch(JSON.stringify({ row, result }), /approve|immediately|title|body|proof|score/);
+  assert.equal(invoke(sources, simulation).status, 'ok');
+  assert.equal(invoke(review, { surface: 'demo-review' }).status, 'denied');
+  assert.equal(invoke(review, { surface: 'review', row }).status, 'denied');
+  for (const tool of ['approve', 'reject', 'unpublish', 'withdraw', 'moderate']) {
+    assert.equal(invoke({ ...review, tool }, simulation).status, 'denied');
+  }
+});

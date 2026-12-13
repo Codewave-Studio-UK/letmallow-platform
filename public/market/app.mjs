@@ -1,6 +1,7 @@
 import { agentEnabled } from './assistance.mjs';
 import { createDemo, profiles, ownerOf, enquirerFor, questionsFor, repliesFor, hasContact } from './demo-market.mjs';
 import { reviewDraft } from './draft-review.mjs';
+import { reviewPage, mountReview } from './review.mjs';
 import { scopeNote } from './snapshot.mjs';
 import { outward } from './locations.mjs';
 import {
@@ -206,7 +207,7 @@ function guide() {
     </article>
   </div><section class="box stack"><h3>Where do the adverts come from?</h3>
   <p>All homes, wanted adverts, profiles and messages are fictional. Photos show examples. Nothing is published or sent to anyone. Reset demo restores the starting examples.</p>
-  <div class="actions"><button class="link-button" data-nav="community">Demo adverts</button><button class="link-button" data-nav="privacy">Privacy and safety</button></div></section>`
+  <div class="actions"><button class="link-button" data-nav="community">Demo adverts</button><button class="link-button" data-nav="review">Simulated administrator</button><button class="link-button" data-nav="privacy">Privacy and safety</button></div></section>`
   );
 }
 
@@ -444,6 +445,7 @@ function render() {
   else if (view === 'privacy') html = privacy();
   else if (view === 'advert') html = details(new URLSearchParams(location.search).get('id'));
   else if (view === 'post') html = postPage();
+  else if (view === 'review') html = reviewPage();
   else if (view === 'account' || view === 'messages') html = accountPage(view);
   else if (id === 1 && main.firstElementChild) html = null;
   else html = landing(letting());
@@ -452,6 +454,16 @@ function render() {
   main.classList.toggle('browsing', browseViews.includes(view));
   if (stickyToolbar) stickySizes.unobserve(stickyToolbar);
   if (html !== null) main.innerHTML = html;
+  if (view === 'review') mountReview(main.querySelector('#staff-panel'), {
+    demo, assistance, modal, panel, leave,
+    changed(id) {
+      storageNotice();
+      assistant?.controller.selected.delete(id);
+    },
+    showSearch(ad) {
+      go(ad.kind === 'wanted' ? 'wanted' : 'search', { area: ad.area, kind: ad.kind });
+    },
+  });
   stickyToolbar = main.querySelector('.result-toolbar');
   if (stickyToolbar) stickySizes.observe(stickyToolbar);
   reflectSaved();
@@ -525,7 +537,8 @@ function accountPage(view) {
       <h2 class="results-head">Received enquiries</h2><div class="rows">${messages(inbox, true)}</div>
       <h2 class="results-head">Sent enquiries</h2><div class="rows">${messages(sent, false)}</div>` : `
       <div class="actions"><button class="btn primary" data-nav="post" data-mode="${role === 'renter' ? 'wanted' : 'offer'}">${role === 'renter' ? 'Post a wanted advert' : 'List a property'}</button>
-      <button class="btn outline" data-nav="messages">Messages</button></div>
+      <button class="btn outline" data-nav="messages">Messages</button>
+      <button class="btn outline" data-nav="review">Simulated administrator</button></div>
       <h2 class="results-head">${profiles[role]}’s demo adverts</h2>
       <div class="rows">${adverts || '<p class="empty">No sample adverts.</p>'}</div>`}`;
 }
@@ -675,6 +688,7 @@ document.addEventListener('click', async (ev) => {
   const d = b.dataset;
   if ('disable' in d) {
     disable();
+    main.querySelector('.manual-note')?.focus();
     return;
   }
   if ('undo' in d) {
@@ -686,7 +700,7 @@ document.addEventListener('click', async (ev) => {
     return;
   }
   if ('resetDemo' in d) {
-    confirmAction('Reset this demo?', 'Clear saved items, messages, drafts and submitted adverts for both sample profiles? The original examples will return.', resetDemo);
+    confirmAction('Reset this demo?', 'Clear saved items, messages, drafts, submitted adverts and review decisions for both sample profiles? The original examples will return.', resetDemo);
     return;
   }
   if ('close' in d) {
@@ -863,6 +877,7 @@ document.addEventListener('click', async (ev) => {
   if (d.withdraw) {
     confirmAction('Withdraw this demo advert?', 'Remove it from this tab along with its enquiries?', () => {
       demo.withdraw(d.withdraw);
+      assistant?.controller.selected.delete(d.withdraw);
       leave();
       render();
       say('Demo advert withdrawn.');

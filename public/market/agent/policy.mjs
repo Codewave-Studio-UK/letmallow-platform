@@ -71,8 +71,7 @@ export function permitted(plan, host) {
     case 'review':
     case 'sources':
       return (
-        host.surface === 'review' &&
-        host.authorised === true &&
+        (host.surface === 'demo-review' || (host.surface === 'review' && host.authorised === true)) &&
         (plan.tool === 'sources' || Boolean(host.row))
       );
     case 'draft':

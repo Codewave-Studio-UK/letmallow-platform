@@ -1,10 +1,10 @@
-# Ask LetMallow · 1.0.0-alpha.2
+# Ask LetMallow · 1.0.0-alpha.3
 
 **Development preview · 13/12/2026**
 
 [Checks and launch gates](verification.md) · [Operations and rollback](operations.md) · [46 original scenarios](../../tests/agent/acceptance.json) · [Pull request 18](https://github.com/Codewave-Studio-UK/letmallow-platform/pull/18)
 
-The [local demo](../demo-alpha-2.md) builds on the previous assistant release at `146b392`. Document version 0.1.0 and local contract version 1 are independent of the app version. The agent uses a local language classifier, explicit rules and grounded templates. It has no model account, network inference, database tables, background jobs, analytics or billing fallback. No new runtime packages are required.
+The [simulated administrator](../demo-alpha-3.md) builds on the [local demo](../demo-alpha-2.md) at `ed251b9`. Document version 0.1.0 and local contract version 1 are independent of the app version. The agent uses a local language classifier, explicit rules and grounded templates. It has no model account, network inference, database tables, background jobs, analytics or billing fallback. No new runtime packages are required.
 
 ## Reproduce the build
 
@@ -33,7 +33,7 @@ python tests/agent/validate.py
 python tests/agent/browser.py
 ```
 
-If the Chromium browser already exists, set `CHROMIUM` to its executable and skip the browser download. Set `AXE_JS` to a local copy of axe-core 4.10.3's `axe.min.js` to run the additional modal scan. These optional tools stay outside the web bundle. `npm run start` runs the compiled demo worker locally. Test fixtures never seed a public marketplace.
+If the Chromium browser already exists, set `CHROMIUM` to its executable and skip the browser download. Set `AXE_JS` to a local copy of axe-core 4.10.3's `axe.min.js` to run the additional dialog and dashboard scans. These optional tools stay outside the web bundle. `npm run start` runs the compiled demo worker locally. Test fixtures never seed a public marketplace.
 
 ## First journeys to try
 
@@ -42,14 +42,14 @@ If the Chromium browser already exists, set `CHROMIUM` to its executable and ski
 3. Select two or three offers and choose Compare selected. The linked columns show rent and bills. Only the rent difference is calculated. A missing availability or access claim stays unknown.
 4. Select Draft and choose an offer or wanted advert. Enter general area, nation, type, monthly amount and bills in the normal editor. On Description, choose Draft a description. Accept title and body separately. Cancel leaves both intact. Submit fictional details on either build. The advert stays pending in the sample account.
 5. Choose Help. Reporting and live support are unavailable in this demo. Area info offers official ONS lookups only.
-6. Use Messages to switch sample profiles. Reset demo clears the local changes for both profiles. No staff workflow is active in this increment.
+6. Use Messages to switch sample profiles. Reset demo clears the local changes for both profiles. Open **Simulated administrator** to review either profile’s adverts, including with assistance off.
 
 ## Code map
 
 | Module under `public/market/` | Responsibility |
 | --- | --- |
 | `app.mjs`, `shell.mjs` | Both hosts share routes, in-tab history, profiles, enquiries and the demo editor. |
-| `demo-market.mjs` | One tab holds the fictional records and pending queue. No service requests. |
+| `demo-market.mjs` | One tab owns the fictional records. Separate search and review views read them. Only a confirmed visitor decision changes review status. |
 | `history.js` | Restores demo navigation before the framework can request a new page. |
 | `agent/render.mjs` | Loads on demand. Presents a native dialog, task buttons, editable proposal, clarification, opt-in, comparison, help and explicit handovers. |
 | `agent/controller.mjs` | Holds tab state, turn number, one undo, provisional filters and idle expiry. Rechecks output against selected rows, requested bounds, form projection or reviewed source. |
@@ -59,7 +59,7 @@ If the Chromium browser already exists, set `CHROMIUM` to its executable and ski
 | `agent/policy.mjs`, `agent/tools.mjs` | Closed plan shape, permitted surface, selected input and action lists. Each turn invokes at most one pure tool. Fallback links are user choices. |
 | `agent/cards.mjs` | Versioned help, maintenance dates and approved HTTPS destinations. Contains no sample rent amounts. |
 | `advert-editor.mjs`, `draft-review.mjs` | The form owns original text until submission or reload. Its projection omits evidence, title, body, authority and identity. |
-| `review.mjs` | Earlier reviewer presentation, disconnected in this increment. |
+| `review.mjs` | Local queue, lookup, optional checks and confirmation. Reads the build version from the shared page metadata. |
 
 ## Contracts and data flow
 
@@ -71,11 +71,11 @@ If the Chromium browser already exists, set `CHROMIUM` to its executable and ski
 | compare | Two or three selected public offer IDs, rechecked against the same fresh feed. Never compare wanted adverts. |
 | draft | The current form's kind, nation, general area, rent and bills. Review and accept a new title or body in the host. |
 | help / area | Approved topics or official ONS lookups. Disabled or expired data cannot provide a figure. |
-| review / sources | Revalidated reviewer only. Return issue codes, jurisdictional checks and card health. No scores, proof links or commands. |
+| review / sources | The demo uses its own local review surface without identity or permissions. The original reviewer surface still requires authorisation. Checks return issue codes, jurisdictional prompts and card health. No scores, proof links or commands. |
 
 ## Previous hosted service at 1.0.0-alpha.1
 
-The following contract is historical. See [current demo boundaries](../demo-alpha-2.md).
+The following contract is historical. See [current demo boundaries](../demo-alpha-3.md).
 
 **Public read.** `GET /api/homes` returns `{ads, serverNow, truncated}` with server time in Unix seconds. One query orders by creation descending then ID ascending. Row 501 indicates truncation. Existing clients can still read `ads`. A legacy response without metadata gets a limited-scope label. The host advances expiry using elapsed monotonic time, refreshes on demand after 60 seconds, and coalesces simultaneous reads. Failed or malformed snapshots hide facts and show retry. There is no polling. Only this path is proxied on Netlify.
 

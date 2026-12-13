@@ -10,7 +10,7 @@ export function navigationLinks({includeShortcuts = false} = {}) {
   const pages = [
     ['smart','Ask LetMallow'], ['account','Sample accounts'], ['post','Post an advert'],
     ['areas','All areas'], ['community','Demo adverts'], ['wanted','Wanted adverts'],
-    ['privacy','Privacy and safety'],
+    ['review','Simulated administrator'], ['privacy','Privacy and safety'],
   ];
   if (includeShortcuts) pages.unshift(...navigation, ['saved', 'Saved'], ['messages', 'Messages']);
   return `<nav class="panel-menu" aria-label="Pages">
@@ -131,6 +131,7 @@ export function shell({showLanding=true,letting=false}={}) {
     <div class="foot-links">
       <button class="link-button" data-nav="community">Demo adverts</button>
       <button class="link-button" data-nav="account">Sample accounts</button>
+      <button class="link-button" data-nav="review">Simulated administrator</button>
       <button class="link-button" data-nav="privacy">Privacy and safety</button>
       <button class="link-button" data-nav="smart">Ask LetMallow</button>
     </div></div>

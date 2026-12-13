@@ -1,5 +1,7 @@
 # LetMallow — alpha project status
 
+**13/12/2026** · [Simulated administrator 1.0.0-alpha.3](demo-alpha-3.md) adds manual decisions and optional checks to the local demo. Target dev only.
+
 **13/12/2026** · [Local demo 1.0.0-alpha.2](demo-alpha-2.md) replaces hosted marketplace actions on the development branch. No publication or migration is part of this increment.
 
 ## Earlier development and hosting records
