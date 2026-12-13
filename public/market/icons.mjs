@@ -1,6 +1,7 @@
 // Lucide outlines from the LetMallow artboard and lucide-react 1.31.0.
 // See brand/lucide-LICENSE.txt.
 const paths = {
+  prev: '<path d="m15 6-6 6 6 6"/>', next: '<path d="m9 6 6 6-6 6"/>', check: '<path d="m5 12 4 4L19 6"/>', users: '<circle cx="9" cy="8" r="4"/><path d="M2 21v-2a6 6 0 0 1 6-6h2a6 6 0 0 1 6 6v2m0-17a4 4 0 0 1 0 8m2 3q4 1 4 6"/>',
   map: '<path d="M14.106 5.553a2 2 0 0 0 1.788 0l3.659-1.83A1 1 0 0 1 21 4.619v12.764a1 1 0 0 1-.553.894l-4.553 2.277a2 2 0 0 1-1.788 0l-4.212-2.106a2 2 0 0 0-1.788 0l-3.659 1.83A1 1 0 0 1 3 19.381V6.618a1 1 0 0 1 .553-.894l4.553-2.277a2 2 0 0 1 1.788 0z"/><path d="M15 5.764v15"/><path d="M9 3.236v15"/>',
   list: '<path d="M3 5h.01"/><path d="M3 12h.01"/><path d="M3 19h.01"/><path d="M8 5h13"/><path d="M8 12h13"/><path d="M8 19h13"/>',
   filter: '<path d="M2 5h20"/><path d="M6 12h12"/><path d="M9 19h6"/>',
@@ -33,8 +34,8 @@ export function icon(id, size = 20) {
 }
 
 export const appIconLinks = [
-  { rel: 'icon', href: '/favicon.ico?v=2', type: 'image/x-icon', sizes: '16x16 32x32' },
-  { rel: 'icon', href: '/favicon.svg?v=2', type: 'image/svg+xml', sizes: 'any' },
+  { rel: 'icon', href: '/favicon.ico?v=3', type: 'image/x-icon', sizes: '16x16 32x32' },
+  { rel: 'icon', href: '/favicon.svg?v=3', type: 'image/svg+xml', sizes: 'any' },
   { rel: 'apple-touch-icon', href: '/apple-touch-icon.png', sizes: '180x180' },
   { rel: 'manifest', href: '/site.webmanifest' },
 ];

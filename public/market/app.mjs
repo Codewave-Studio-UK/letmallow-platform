@@ -1,6 +1,7 @@
 import {places,label,feedback,canonical,money,billsText,advertStates,kindNames,findPlace,match,contactQuestions,contactReplies,plans,limits} from './domain.mjs';
 import {e,icon,card,hero,landing,locationField,placePhoto,searchForm,dateMarkup,navigationLinks} from './shell.mjs';
 import {requestMarketplace as api} from './client-api.mjs';
+import {advertEditor,chooseAdvert,draftText,rememberDraft,takeDraft} from './advert-editor.mjs';
 const main=document.querySelector('#content'),dialog=document.querySelector('#panel'),panel=document.querySelector('#panel-body'),notice=document.querySelector('#notice');
 const header = document.querySelector('.site-header');
 const nav = header.querySelector('.nav-wrap');
@@ -19,25 +20,21 @@ const mirror=document.querySelector('meta[name=rental-host]')?.content==='netlif
 const state={ads:[],adsLoading:true,loadError:false,view:'home',sessionLoading:!mirror,sessionError:false,session:{signedIn:false,reviewer:false,stripe:false},role:'renter',coupon:null,paidPasses:[]};
 const store={read(k,alt){try{return JSON.parse(localStorage.getItem('lm-'+k))??alt;}catch{return alt;}},write(k,v){try{localStorage.setItem('lm-'+k,JSON.stringify(v));return true;}catch{return false;}}};
 let saved=store.read('places',[]);if(!Array.isArray(saved))saved=[];
+let searches=store.read('searches',[]);
+searches=Array.isArray(searches)?searches.filter(key=>typeof key==='string' && /^\/\?view=(search|community|wanted)(&|$)/.test(key)):[];
+const draftState={offer:{ad:{},step:0},wanted:{ad:{},step:0}};
+const param=key=>new URLSearchParams(location.search).get(key);
+const mode=()=>['wanted','offer'].includes(param('mode'))?param('mode'):'';
+const letting=()=>state.view==='landlords'||(state.view==='areas'&&mode()==='wanted');
 const say=s=>{notice.textContent=s;clearTimeout(say.timer);say.timer=setTimeout(()=>{notice.textContent='';},3700);};
 function modal(title,content,variant=''){dialog.className=variant;panel.innerHTML='<h2 id="dialog-title">'+e(title)+'</h2>'+content+'<p class="error" id="modal-error" role="alert"></p>';if(!dialog.open)dialog.showModal();}
 function leave(){if(dialog.open)dialog.close();}
 const heroImages = {
-  wanted: { src: '/market/photos/olive-lounge.webp', width: 1280, height: 854, position: '65% 57%', mobilePosition: '67% 50%' },
   plans: { src: '/market/photos/daylight-lounge.webp', width: 1280, height: 853, position: '50% 56%' },
-  post: { src: '/market/photos/garden-double.webp', width: 1280, height: 853, position: '63% 52%' },
 };
 
-function placeHeroImage(place) {
-  if (!place) return;
-  return {
-    src: '/market/places/' + place.image, width: 800, height: 600, variants: [480],
-    position: place.id === 'anglesey' ? '50% 63%' : '50% 55%',
-  };
-}
-
 function heading(title, description, image) {
-  return hero({ title, description, image, action: { label: 'Explore', view: 'home' } });
+  return hero({ title, description, image, action: { label: 'Home', view: 'home' } });
 }
 const opts=(list,current='')=>list.map(s=>'<option '+(s===current?'selected':'')+'>'+e(s)+'</option>').join('');
 const external=(url,title)=>'<a class="btn outline small" target="_blank" rel="noopener noreferrer" href="'+e(url)+'">'+e(title)+' '+icon('external',16)+'</a>';
@@ -61,37 +58,88 @@ function sessionNotice(){
  return '';
 }
 const urlFor=(view,filters={})=>{const p=new URLSearchParams();if(view!=='home')p.set('view',view);for(const [k,v]of Object.entries(filters))if(v&&v!=='any')p.set(k,String(v));return '/'+(p.size?'?'+p:'');};
-function go(view,filters={},push=true){leave();if (!browseViews.includes(view)) prefersMap = false;
- if(push)history.pushState({},'',urlFor(view,filters));render();if(push){window.scrollTo(0,0);main.focus({preventScroll:true});}}
-function reflectSaved(){document.querySelectorAll('[data-save]').forEach(b=>{const on=saved.includes(b.dataset.save);b.setAttribute('aria-pressed',String(on));const p=places.find(x=>x.id===b.dataset.save);b.setAttribute('aria-label',(on?'Remove ':'Save ')+(p?label(p):'location')+(on?' from saved areas':''));});}
-function filters(){const p=new URLSearchParams(location.search);return {area:(p.get('area')||'').slice(0,80),kind:Object.hasOwn(kindNames,p.get('kind'))?p.get('kind'):'any',max:Math.min(100000,Math.max(0,Number(p.get('max'))||0))};}
-function setFields(form, filter) {
-  form.elements.area.value = filter.area;
-  form.elements.kind.value = filter.kind;
-  if (filter.max && !Array.from(form.elements.max.options).some(option => +option.value === filter.max)) {
-    form.elements.max.add(new Option('Up to ' + money(filter.max), String(filter.max)));
-  }
-  form.elements.max.value = filter.max ? String(filter.max) : '';
+// The shared Sites and Netlify client owns its query-string routes.
+history.replaceState({...history.state,letmallow:true},'');
+function go(view,filters={}) {
+  leave();
+  history.replaceState({...history.state,letmallow:true,map:prefersMap,y:window.scrollY},'');
+  if(!browseViews.includes(view)) prefersMap=false;
+  history.pushState({letmallow:true,from:state.view},'',urlFor(view,filters));
+  render();
+  window.scrollTo(0,0);
+  main.focus({preventScroll:true});
 }
-
+function reflectSaved(){document.querySelectorAll('[data-save]').forEach(b=>{const on=saved.includes(b.dataset.save);b.setAttribute('aria-pressed',String(on));const p=places.find(x=>x.id===b.dataset.save);b.setAttribute('aria-label',(on?'Remove ':'Save ')+(p?label(p):'location')+(on?' from saved areas':''));});}
+function filters(query=location.search){
+ const p=new URLSearchParams(query);
+ const amount=name=>Math.min(100000,Math.max(0,Math.round(Number(p.get(name))||0)));
+ return {area:(p.get('area')||'').slice(0,80).trim(),kind:Object.hasOwn(kindNames,p.get('kind'))?p.get('kind'):'any',max:amount('max'),min:amount('min')};
+}
+function setFields(form, filter) {
+  form.elements.area.value=filter.area;
+  form.elements.kind.value=filter.kind;
+  const field=form.elements.min || form.elements.max;
+  const value=filter[field.name];
+  if(value && !Array.from(field.options).some(option=>+option.value===value)) field.add(new Option(money(value), String(value)));
+  field.value=value?String(value):'';
+}
 function resultFilters(view) {
-  const current = filters();
-  if (view === 'wanted') current.kind = 'wanted';
+  const current=filters();
+  if(view==='wanted') {
+    current.kind='wanted';
+    current.min=current.min || current.max;
+    current.max=0;
+  } else current.min=0;
   return current;
+}
+const searchKey=()=>urlFor(state.view,resultFilters(state.view));
+function savedPage() {
+  const arr=places.filter(p=>saved.includes(p.id));
+  const rows=searches.map((key,i)=>{
+    const f=filters(key.split('?')[1]);
+    const description=[kindNames[f.kind],f.min?'From '+money(f.min)+' pcm':f.max?'Up to '+money(f.max)+' pcm':'Any budget'].join(' · ');
+    return `<div class="item box"><div><h3>${e(f.area||'England and Wales')}</h3><p>${e(description)}</p></div>
+      <button class="btn primary" data-open-search="${i}">Search again</button>
+      <button class="link-button" data-remove-search="${i}">Remove</button></div>`;
+  }).join('');
+  return heading('Saved','These areas and searches are saved in this browser.')+`
+    <h2 class="results-head">Searches</h2><div class="rows">${rows||'<div class="empty">Select “Save search” on a results page to keep your filters. <button class="link-button" data-nav="home">Find a home</button></div>'}</div>
+    <h2 class="results-head">Areas</h2>${arr.length?`<div class="grid">${arr.map(p=>card(p)).join('')}</div>`:'<div class="empty">Use the heart on an area to save it here. <button class="link-button" data-nav="areas">Browse areas</button></div>'}`;
+}
+function guide(){
+  return heading('How LetMallow works','Search and post for free across England and Wales during the alpha.')+`
+  <div class="split guide">
+    <article class="box stack"><h2>${icon('home',25)} For renters</h2>
+      <h3>Search for a home</h3><p>Choose an area, a home type and a monthly budget. AI search can suggest these filters from your own words. You can change them before searching.</p>
+      <h3>Save or enquire</h3><p>Save a search in this browser or sign in to contact an advertiser for free. You can also post a wanted advert so landlords can find you.</p>
+      <div class="actions"><button class="btn primary" data-nav="home">Find a home</button><button class="link-button" data-nav="post" data-mode="wanted">Post a wanted advert</button></div>
+    </article>
+    <article class="box stack"><h2>${icon('users',25)} For landlords</h2>
+      <h3>List your property</h3><p>Describe your room, flat or house and set the rent. Preview the advert and sign in to submit it. We check each advert before publication.</p>
+      <h3>Find tenants</h3><p>Browse wanted adverts by area and minimum budget. Manage your advert in your account and reply to enquiries in Messages.</p>
+      <div class="actions"><button class="btn primary" data-nav="landlords">Find tenants</button><button class="link-button" data-nav="post" data-mode="offer">List a property</button></div>
+    </article>
+  </div><section class="box stack"><h3>Where do the adverts come from?</h3>
+  <p>Community adverts are posted directly on LetMallow. We also link to searches on other rental websites. Check prices and availability with each provider.</p>
+  <div class="actions"><button class="link-button" data-nav="community">Community adverts</button><button class="link-button" data-nav="privacy">Privacy and safety</button><button class="link-button" data-nav="plans">Try membership plans</button></div></section>`;
 }
 
 function resultToolbar(filter) {
-  const active = Number(filter.kind !== 'any') + Number(filter.max > 0);
+  const wanted=state.view==='wanted';
+  const active=Number(!wanted && filter.kind!=='any')+Number(!!(filter.max||filter.min));
+  const collected=searches.includes(searchKey());
+  const price=filter.min?'From '+money(filter.min):filter.max?'Up to '+money(filter.max):'Any budget';
   return `<div class="result-toolbar">
     <form id="result-search" role="search">
       ${locationField('result-search')}
-      <button class="btn primary" type="submit">${icon('search', 20)} Search</button>
+      <button class="btn primary" type="submit" aria-label="Search">${icon('search',20)}<span>Search</span></button>
     </form>
-    <button class="btn outline filter-button${active ? ' is-filtered' : ''}" type="button" data-filter="all" aria-haspopup="dialog">${icon('filter', 20)} Filters${active ? ' (' + active + ')' : ''}</button>
+    <button class="btn outline filter-button${active?' is-filtered':''}" type="button" data-filter="all" aria-haspopup="dialog">${icon('filter',20)} Filters${active?' ('+active+')':''}</button>
     <div class="filter-pills">
-      <button class="btn outline${filter.kind !== 'any' ? ' is-filtered' : ''}" type="button" data-filter="kind" aria-haspopup="dialog">${e(kindNames[filter.kind])} ${icon('down', 16)}</button>
-      <button class="btn outline${filter.max ? ' is-filtered' : ''}" type="button" data-filter="max" aria-haspopup="dialog">${filter.max ? 'Up to ' + money(filter.max) : 'Any budget'} ${icon('down', 16)}</button>
+      ${wanted?'':`<button class="btn outline${filter.kind!=='any'?' is-filtered':''}" type="button" data-filter="kind" aria-haspopup="dialog">${e(kindNames[filter.kind])} ${icon('down',16)}</button>`}
+      <button class="btn outline${filter.max||filter.min?' is-filtered':''}" type="button" data-filter="${wanted?'min':'max'}" aria-haspopup="dialog">${price} ${icon('down',16)}</button>
     </div>
+    <button class="btn outline save-search" data-save-search aria-pressed="${collected}" aria-label="Save search">${icon('heart',19)} <span>${collected?'Saved':'Save search'}</span></button>
   </div>`;
 }
 
@@ -99,8 +147,8 @@ function resultCard({title, label: subtitle, description, place, action, locatio
   const thumbnail = place
     ? placePhoto(place, '(min-width: 1440px) 360px, (min-width: 1024px) 160px, (min-width: 768px) 46vw, (min-width: 640px) 190px, 96vw', '')
     : icon('home', 24);
-  return `<article class="result-card">
-    <div class="result-media"${place ? '' : ' aria-hidden="true"'}>${thumbnail}</div>
+  return `<article class="result-card${location?' local-ad':''}">
+    ${location?'':`<div class="result-media"${place ? '' : ' aria-hidden="true"'}>${thumbnail}</div>`}
     <div class="result-card-content">
       <p class="eyebrow">${location ? icon('pin', 16) + ' ' : ''}${e(subtitle)}</p>
       <h3>${e(title)}</h3>
@@ -126,16 +174,22 @@ function providerRows(filter) {
       action: external('https://www.spareroom.co.uk/flatshare/search.pl', 'SpareRoom') + external('https://www.openrent.co.uk/', 'OpenRent'),
     });
   }
-  const types = filter.kind === 'any' ? ['room', 'flat', 'house'] : [filter.kind];
-  return types.map(type => {
-    const group = type + 's';
-    const source = place[group];
+  if(filter.kind==='any') {
+    return `<article class="provider-list">
+      <div class="area-banner">${placePhoto(place,'(min-width: 1024px) 48vw, 94vw','')}<h3>${e(label(place))}</h3></div>
+      ${['room','flat','house'].map(type=>{
+        const source=place[type+'s'];
+        return `<div><strong>${kindNames[type]}</strong>${external(source.url,source.provider)}</div>`;
+      }).join('')}
+    </article>`;
+  }
+  const type=filter.kind;
+    const source = place[type+'s'];
     return resultCard({
       title: kindNames[type] + ' in ' + label(place), label: source.provider, place,
       description: '<p>Browse current adverts on ' + e(source.provider) + '.</p>',
       action: external(source.url, 'View adverts'),
     });
-  }).join('');
 }
 
 function matchingAdverts(view) {
@@ -149,13 +203,21 @@ function matchingAdverts(view) {
 function adRows(ads) {
   if (state.adsLoading) return '<p class="empty" role="status">Loading community adverts…</p>';
   if (state.loadError) return '<div class="empty" role="alert">We couldn’t load community adverts. <button class="link-button" data-refresh>Try again</button></div>';
-  if (!ads.length) return '<p class="empty">No community adverts match your search yet.</p>';
+  if (!ads.length) {
+    const tenants=state.view==='wanted';
+    return `<div class="empty stack">
+      <h3>${tenants?'No matching wanted adverts yet':'No matching community adverts yet'}</h3>
+      <p>${tenants?'List your property so renters can contact you.':'Try a wider search or post what you’re looking for.'}</p>
+      <div class="actions"><button class="btn outline small" data-nav="post" data-use-search data-mode="${tenants?'offer':'wanted'}">${tenants?'List a property':'Post a wanted advert'}</button>
+      <button class="link-button" data-filter="all">Change filters</button></div>
+    </div>`;
+  }
   return ads.map(ad => resultCard({
     title: ad.title, label: ad.area + ' · ' + (kindNames[ad.kind] || 'Advert'), location: true,
     description: `<p class="ad-price">${ad.kind === 'wanted' ? 'Budget of ' : ''}<strong>${money(ad.rent)}</strong> a month</p>
       <p>${e(billsText[ad.bills] || 'Bills to confirm')}</p>
       <p class="muted">${icon('shield', 16)} Reviewed by LetMallow</p>`,
-    action: buttons(ad.id, 'data-ad', 'View advert'),
+    action: buttons(ad.id, 'data-ad', 'View advert','primary'),
   })).join('');
 }
 
@@ -168,23 +230,23 @@ let rentalMap;
 function resultPage(view) {
   const filter = resultFilters(view);
   const community = view === 'community';
-  const title = community ? 'Community adverts' : view === 'wanted' ? 'Wanted adverts' : filter.area ? 'Rentals in ' + filter.area : 'Find homes to rent';
-  const description = community ? 'We review adverts before they appear on LetMallow.' : view === 'wanted'
-    ? 'Find people looking for a room, flat or house.' : 'Browse community adverts or search other rental websites.';
-  const image = view === 'wanted' ? heroImages.wanted : placeHeroImage(findPlace(filter.area));
-  return heading(title, description, image) + `
+  const wanted=view==='wanted';
+  const scope=filter.area?' in '+filter.area:'';
+  const title=community?'Community adverts'+scope:wanted?'Wanted adverts'+scope:scope?'Rentals'+scope:'Homes to rent';
+  const summary=[wanted?'People looking for a home':community&&filter.kind==='any'?'All adverts':kindNames[filter.kind],filter.min?'Budget from '+money(filter.min)+' a month':filter.max?'Up to '+money(filter.max)+' a month':'Any budget'].join(' · ');
+  return hero({title,description:summary,action:{label:wanted?'Find tenants':'Find a home',view:wanted?'landlords':'home'}})+`
   <div class="result-workspace">
     ${resultToolbar(filter)}
     <div class="result-layout">
       <section class="result-feed" aria-label="Search results" id="result-feed" tabindex="0">
         <div class="result-group">
-          <h2>Community adverts</h2>
+          <h2>${wanted?'People looking to rent':'Community adverts'}</h2>
           <div class="result-grid" id="community-results">${adRows(matchingAdverts(view))}</div>
           ${community ? '<button class="btn primary" data-nav="post">Post an advert</button>' : ''}
         </div>
         ${community ? '' : `<div class="result-group">
           <h2>Search other rental websites</h2>
-          <p>Check prices, availability and details on the rental website.</p>
+          <p>${filter.max||filter.min?'Set your budget again on the provider’s site and check availability.':'Check prices and availability on the provider’s site.'}</p>
           <div class="result-grid">${providerRows(filter)}</div>
         </div>`}
       </section>
@@ -250,10 +312,10 @@ function planPage(){
  const plus=l?['5 active adverts','See how many replies each advert gets','Try an extra advert separately']:['30 replies to test adverts every 30 days','Reply to test adverts before they open to everyone','3 wanted adverts for 30 days'];
  return heading('Membership plans','Posting and sending enquiries are free during alpha. Try the proposed 30-day plans below.',heroImages.plans)+'<div class="role-tabs" aria-label="Choose renter or landlord"><button data-role="renter" aria-pressed="'+!l+'">Renter</button><button data-role="landlord" aria-pressed="'+l+'">Landlord</button></div><div class="split">'+[['Free',0,free,false],[plans[role].name,plans[role].amount/100,plus,true]].map(([t,n,items,isPlus])=>'<article class="box plan"><h3>'+t+'</h3><b>'+money(n)+' <small class="muted">'+(n?'for 30 days in test mode':'')+'</small></b><ul>'+items.map(x=>'<li>'+x+'</li>').join('')+'</ul><div class="actions"><button class="btn '+(isPlus?'primary':'outline')+'" data-sim="'+(isPlus?'plus':'free')+'">Try '+(isPlus?t:'the free plan')+'</button></div></article>').join('')+'</div><h2 class="results-head">Try a plan</h2><div class="box stack"><b>'+e(s.plus?plans[role].name:'Free')+' test plan</b><p>'+ (l?'Adverts posted: '+s.used+' of '+(max.ads+s.extra)+'.':s.used+' of '+max.responses+' test replies used. Wanted adverts: '+s.wanted+' of '+max.wanted+'.')+'</p><div class="actions">'+(l?'<button class="btn outline small" data-sim="use">Post test advert</button><button class="btn outline small" data-sim="extra">Try one extra advert (£3)</button>':'<button class="btn outline small" data-sim="use">Reply to a test advert</button><button class="btn outline small" data-sim="early">Try early access</button><button class="btn outline small" data-sim="wanted">Post test wanted advert</button>')+'<button class="link-button" data-sim="reset">Reset</button></div>'+(l&&s.plus?'<p>'+s.used+(s.used===1?' advert':' adverts')+' posted in this test.</p>':'')+'</div><div class="box stack payment-box"><h3>Stripe test checkout</h3><p>'+(mirror?'Open LetMallow to see whether Stripe test checkout is available.':state.sessionLoading?'Checking test checkout availability…':state.sessionError?'We couldn’t check whether Stripe test checkout is available. Reload the page to try again.':state.session.stripe?'Use Stripe test card details. You won’t be charged.':'Stripe test checkout is unavailable. You can still try the plans above without entering payment details.')+'</p>'+(mirror?'<p><a class="btn outline" target="_top" href="'+canonical+'/?view=plans">Continue to LetMallow</a></p>':state.session.stripe?'<div class="actions"><button class="btn outline" data-pay="'+role+'">Open Stripe test checkout</button>'+(l?'<button class="btn outline" data-pay="extra">Test extra advert</button>':'')+'</div>':'')+'</div>';
 }
-function privacy(){return heading('Privacy and safety','Codewave Studio operates the LetMallow alpha for residential rentals in England and Wales.')+`<div class="stack"><section class="box"><h3>Browsing and smart search</h3><p>LetMallow reads your search on your device. A standard search puts the town, home type and budget in the page URL. Avoid entering an address or personal circumstances. This browser stores your saved areas and plan choices. Open Saved areas to remove an area or reset the test plan on the Plans page.</p></section><section class="box"><h3>Adverts, enquiries and account data</h3><p>When you sign in, ChatGPT shares an account ID and email address. We use the ID to link your adverts and enquiries to your account and manage access. We use your email to check if you can review adverts. Advert text becomes public only after review. Only reviewers can see private evidence links. When replying, you can choose to share your sign-in email with the person who contacted you to arrange a viewing. To remove your email from their inbox, reply again and leave the box unticked. They may have already copied it. Use a town or island rather than an exact address.</p><p>We process account records to provide the service you request and carry out safety checks in the legitimate interests of users and the studio. Adverts are listed for up to 30 days from submission. Adverts disappear from public results as soon as they expire. When someone submits an advert, the service can remove adverts that expired more than 30 days ago and enquiries more than 60 days old. Withdrawing an advert removes it and its enquiries. You can delete your LetMallow records from your account.</p></section><section class="box"><h3>Providers and your choices</h3><p>ChatGPT Sites hosts your account and its current database. The Netlify site uses the same account service. Other rental websites run their own searches. Tally processes feedback or reports you choose to submit. Stripe receives a checkout request only when you use its connected test checkout. No advert text is sent to an AI provider.</p><p>For access, correction, removal, restriction, objection or questions about transfers and safeguards, contact Codewave Studio through the feedback form. You can also complain to the UK Information Commissioner. Avoid sending identity documents or bank details.</p><div class="actions">${external(feedback,'Contact the studio')}${external('https://ico.org.uk/make-a-complaint/','Complain to the ICO')}</div></section><section class="box"><h3>Report a concern</h3><p>Report suspicious adverts with their reference. The studio can remove an advert during investigation. Check that the advertiser has permission to let the home and view it before sending money. LetMallow does not collect rent, deposits or holding payments.</p>${external(feedback,'Report an advert')}</section></div>`;}
+function privacy(){return heading('Privacy and safety','Codewave Studio operates the LetMallow alpha for residential rentals in England and Wales.')+`<div class="stack"><section class="box"><h3>Browsing and smart search</h3><p>LetMallow reads your search on your device. A standard search puts the town, home type and budget in the page URL. Avoid entering an address or personal circumstances. This browser stores saved areas, searches and plan choices. When you sign in from a preview, your draft is kept in this tab for the return trip and can be restored within 30 minutes. Open Saved to remove areas and searches or reset the test plan on the Plans page.</p></section><section class="box"><h3>Adverts, enquiries and account data</h3><p>When you sign in, ChatGPT shares an account ID and email address. We use the ID to link your adverts and enquiries to your account and manage access. We use your email to check if you can review adverts. Advert text becomes public only after review. Only reviewers can see private evidence links. When replying, you can choose to share your sign-in email with the person who contacted you to arrange a viewing. To remove your email from their inbox, reply again and leave the box unticked. They may have already copied it. Use a town or island rather than an exact address.</p><p>We process account records to provide the service you request and carry out safety checks in the legitimate interests of users and the studio. Adverts are listed for up to 30 days from submission. Adverts disappear from public results as soon as they expire. When someone submits an advert, the service can remove adverts that expired more than 30 days ago and enquiries more than 60 days old. Withdrawing an advert removes it and its enquiries. You can delete your LetMallow records from your account.</p></section><section class="box"><h3>Providers and your choices</h3><p>ChatGPT Sites hosts your account and its current database. The Netlify site uses the same account service. Other rental websites run their own searches. Tally processes feedback or reports you choose to submit. Stripe receives a checkout request only when you use its connected test checkout. No advert text is sent to an AI provider.</p><p>For access, correction, removal, restriction, objection or questions about transfers and safeguards, contact Codewave Studio through the feedback form. You can also complain to the UK Information Commissioner. Avoid sending identity documents or bank details.</p><div class="actions">${external(feedback,'Contact the studio')}${external('https://ico.org.uk/make-a-complaint/','Complain to the ICO')}</div></section><section class="box"><h3>Report a concern</h3><p>Report suspicious adverts with their reference. The studio can remove an advert during investigation. Check that the advertiser has permission to let the home and view it before sending money. LetMallow does not collect rent, deposits or holding payments.</p>${external(feedback,'Report an advert')}</section></div>`;}
 function reflectNav(view) {
   for (const button of nav.querySelectorAll('[data-nav]:not([data-nav="menu"])')) {
-    if (button.dataset.nav === view) button.setAttribute('aria-current', 'page');
+    if (button.dataset.nav === (view==='wanted'?'landlords':view==='search'?'home':view)) button.setAttribute('aria-current', 'page');
     else button.removeAttribute('aria-current');
   }
 }
@@ -261,7 +323,12 @@ let renderID=0;
 function render(){
  const view=new URLSearchParams(location.search).get('view')||'home';state.view=view;const id=++renderID;let html='';
  if (browseViews.includes(view)) html = resultPage(view);
- else if(view==='areas'||view==='saved'){const all=view==='areas',arr=all?places:places.filter(p=>saved.includes(p.id));html=heading(all?'Explore all areas':'Saved areas',all?'Choose a location or enter any town or island in England and Wales.':'Find the areas you’ve saved on this device.',all?placeHeroImage(findPlace('Anglesey')):undefined)+(all?searchForm():'')+'<div class="grid area-grid">'+arr.map(card).join('')+'</div>'+(!arr.length?'<div class="empty">To save an area, select the heart next to it.</div>':'');}
+ else if(view==='areas'){
+   html=heading(letting()?'Find tenants by area':'Explore all areas','Choose a featured area or search anywhere in England and Wales.')+
+     searchForm({letting:letting()})+'<div class="grid area-grid">'+places.map(p=>card(p,letting())).join('')+'</div>';
+ }
+ else if(view==='guide')html=guide();
+ else if(view==='saved')html=savedPage();
  else if(view==='plans')html=planPage();
  else if(view==='privacy')html=privacy();
  else if(view==='advert')html=details(new URLSearchParams(location.search).get('id'));
@@ -272,7 +339,7 @@ function render(){
    if (state.session.signedIn) loadAccount(view, id);
  }
  else if (id === 1 && main.firstElementChild) html = null;
- else html = landing();
+ else html = landing(letting());
  rentalMap?.destroy();
  rentalMap = undefined;
  main.classList.toggle('browsing', browseViews.includes(view));
@@ -282,6 +349,8 @@ function render(){
  if (stickyToolbar) stickySizes.observe(stickyToolbar);
  reflectSaved();
  reflectNav(view);
+ document.title=(main.querySelector('h1')?.textContent||'Find a home')+' · LetMallow';
+
  if (browseViews.includes(view)) {
    main.querySelector('#result-search').elements.area.value = resultFilters(view).area;
    setResultView();
@@ -291,7 +360,7 @@ function render(){
  }
  if (!mirror && sessionViews.includes(view) && !sessionRequest) {
    sessionRequest = loadSession().then(() => {
-     if (sessionViews.includes(state.view)) render();
+     if (sessionViews.includes(state.view) && (state.view!=='post'||(mode()&&draftState[mode()].step===2))) render();
      if (!state.session.signedIn || state.view !== 'plans') return;
      api('account').then(out => {
        state.paidPasses = out.passes || [];
@@ -304,14 +373,50 @@ function render(){
  }
 }
 function signIn(view){const pending=sessionNotice();if(pending)return pending;const path=urlFor(view);const destination=mirror?canonical+path:'/signin-with-chatgpt?return_to='+encodeURIComponent(path);
- return '<div class="box stack"><h3>'+(mirror?'Open your LetMallow account':'Sign in to your account')+'</h3><p>You can browse without an account. Sign in with ChatGPT to post or withdraw an advert, or to send and reply to enquiries.</p><div><a class="btn primary" target="_top" href="'+e(destination)+'">'+(mirror?'Continue to LetMallow':'Sign in with ChatGPT')+' '+icon('arrow',16)+'</a></div></div>';}
-function postPage(){if(!state.session.signedIn)return heading('Post an advert','You can post one home advert and one wanted advert for free during alpha. Each advert lasts 30 days.',heroImages.post)+signIn('post');
- return heading('Post an advert','We review adverts before publishing them. Give the area and leave personal details out of your advert.',heroImages.post)+`<form id="ad-form" class="form entry"><div class="split"><label>Advert type<select name="kind"><option value="room">Room to rent</option><option value="flat">Flat to rent</option><option value="house">House to rent</option><option value="wanted">Room or home wanted</option></select></label><label>Country<select name="nation"><option>England</option><option>Wales</option></select></label></div><label>Town, neighbourhood or island<input required name="area" minlength="2" maxlength="80" placeholder="e.g. Beaumaris, Anglesey"></label><div class="split"><label>Monthly rent or budget (£)<input required type="number" min="1" max="100000" name="rent" inputmode="numeric"></label><label>Bills<select name="bills">${Object.entries(billsText).map(([value, text]) => `<option value="${e(value)}">${text}</option>`).join('')}</select></label></div><label>Advert title<input required name="title" minlength="5" maxlength="90" placeholder="e.g. Double room in central Cardiff"></label><label>Description<textarea required name="body" minlength="25" maxlength="1200" placeholder="Include the rent, bills, any deposit and the move-in date. If you’re looking for a home, describe what you need."></textarea></label><button class="link-button" type="button" data-draft>Draft a description ${icon('spark',16)}</button><label>Link to a public advert (optional)<input type="url" name="proof" maxlength="690" placeholder="https://"><span class="muted">SpareRoom, OpenRent, Rightmove, Zoopla or OnTheMarket. Only reviewers see this link. We may ask for more evidence before publishing.</span></label><label class="check"><input required type="checkbox" name="authority">I agree to LetMallow publishing this advert. I own the home, have permission to advertise it or am looking for a home. The information is accurate.</label><p class="muted">Every advert expires after 30 days. For homes in Wales, we check Rent Smart Wales registration and licensing, or an exemption where it applies. <button type="button" class="link-button" data-nav="privacy">Privacy and safety</button></p><button class="btn primary" type="submit">Submit for review</button><p class="error" role="alert"></p></form>`;}
+ return '<div class="box stack"><h3>'+(mirror?'Open your LetMallow account':'Sign in to your account')+'</h3><p>You can browse without an account. Sign in with ChatGPT to post or withdraw an advert, or to send and reply to enquiries.</p><div><a class="btn primary" target="_top" href="'+e(destination)+'">'+(mirror?'Continue to LetMallow':'Sign in with ChatGPT')+'</a></div></div>';}
+function postPage() {
+ const type=mode();
+ if(!type) return heading('Post an advert','Choose the type of advert you’d like to create. Both are free during the alpha.')+chooseAdvert();
+ const path=urlFor('post',{mode:type});
+ const intro=hero({title:type==='wanted'?'Post a wanted advert':'List a property',action:{label:'Post an advert',view:'post'}});
+ if(mirror) return intro+`<div class="box stack"><p>Continue on LetMallow to create and preview your advert.</p><div><a class="btn primary" target="_top" href="${canonical}${e(path)}">Continue to LetMallow</a></div></div>`;
+ const draft=draftState[type];
+ const restored=takeDraft(type);
+ if(restored){draft.ad=restored;draft.step=2;}
+ return intro+advertEditor(type,draft.ad,draft.step,{signedIn:state.session.signedIn,signInUrl:'/signin-with-chatgpt?return_to='+encodeURIComponent(path),pending:sessionNotice()});
+}
+function changeStep(step) {
+  draftState[mode()].step=step;
+  render();
+  window.scrollTo(0,0);
+  const title=main.querySelector('.entry h2');
+  title.tabIndex=-1;
+  title.focus({preventScroll:true});
+}
+function updateDraft(form) {
+  const fields=fm(form);
+  delete fields.authority;
+  Object.assign(draftState[mode()].ad,fields);
+}
+main.addEventListener('input',event=>{
+ const f=event.target.form;
+ if(f?.id!=='ad-form')return;
+ updateDraft(f);
+ if(event.target.name==='body')f.querySelector('#char-count').textContent=event.target.value.length+' / 1,200';
+ f.querySelector('.error').textContent='';
+});
+main.addEventListener('click',event=>{
+ if(event.target.closest('[data-resume]') && !rememberDraft(mode(),draftState[mode()].ad)) {
+   event.preventDefault();
+   modal('Save your draft first','<p>This browser can’t keep your draft while you sign in. Copy your text first or enable session storage.</p>'+signIn('account'));
+ }
+});
+
 async function loadAccount(view,id){
  try{const out=await api(view==='review'?'queue':'account');if(id!==renderID)return;
  if(view==='review'){
  main.innerHTML=heading('Review adverts','Check who can advertise the home, where it is and the rent and terms. For homes in Wales, check registration and licensing or any exemption that applies. Record the evidence before approving an advert.')+'<div class="rows">'+(out.ads.map(a=>'<div class="box stack"><h3>'+e(a.title)+'</h3><p>'+e(a.area)+' · '+e(a.nation)+' · '+money(a.rent)+' a month · '+e(billsText[a.bills]||'Bills to confirm')+'</p><p class="adtext">'+e(a.body)+'</p><p class="muted">Advert reference '+e(a.id)+' · '+e(advertStates[a.status]||'Status unavailable')+'</p>'+(a.proof?external(a.proof,'Private evidence link'):'<p>Ask for proof that the advertiser can let the home if you haven’t checked it yet.</p>')+'<div class="actions">'+(a.status==='live'?buttons(a.id,'data-unpublish','Unpublish'):buttons(a.id,'data-approve','Review for approval','primary')+buttons(a.id,'data-reject','Reject'))+'</div></div>').join('')||'<div class="empty">There are no adverts in the review queue.</div>')+'</div>';return;}
- const message=(m,canReply)=>'<div class="box stack"><h3>'+e(m.title)+'</h3><p>'+e(m.question)+'</p><b>'+e(m.answer||'Awaiting a reply')+'</b>'+(m.contact?(canReply?'<small>You shared your email with the person who sent this enquiry.</small>':'<p>Contact the advertiser at <a href="mailto:'+e(encodeURIComponent(m.contact))+'">'+e(m.contact)+'</a>.</p>'):'')+(canReply?buttons(m.id,'data-answer','Reply'):'')+'</div>';
+ const message=(m,canReply)=>'<div class="box stack"><h3>'+e(m.title)+'</h3><p>'+e(m.question)+'</p><b>'+e(m.answer||'Awaiting a reply')+'</b>'+(m.contact?(canReply?'<small>You shared your email with the person who sent this enquiry.</small>':'<p>Contact the advertiser at <a href="mailto:'+e(encodeURIComponent(m.contact))+'">'+e(m.contact)+'</a>.</p>'):'')+(canReply?`<button class="btn outline" data-answer="${e(m.id)}" ${m.question===contactQuestions[3]?'data-wanted-reply':''}>Reply</button>`:'')+'</div>';
  const messages = '<h2 class="results-head">'+icon('message')+' Received enquiries</h2><div class="rows">'+(out.inbox.map(m=>message(m,true)).join('')||'<p class="empty">No enquiries yet.</p>')+'</div><h2 class="results-head">'+icon('send')+' Sent enquiries</h2><div class="rows">'+(out.sent.map(m=>message(m,false)).join('')||'<p class="empty">You haven’t sent any enquiries yet.</p>')+'</div>';
  if (view === 'messages') {
    main.innerHTML = heading('Messages', 'Read and reply to enquiries about adverts.') + messages;
@@ -324,15 +429,13 @@ function details(id){
  if(state.loadError)return heading('We couldn’t load the advert')+adRows([]);
  const a=state.ads.find(x=>x.id===id);if(!a)return heading('Advert unavailable','This advert may have expired or been withdrawn.')+'<button class="btn outline" data-nav="community">Browse community adverts</button>';
  const dest=mirror?canonical+urlFor('advert',{id:a.id}):'/signin-with-chatgpt?return_to='+encodeURIComponent(urlFor('advert',{id:a.id}));
- return heading(a.title, a.area + ' · ' + a.nation) + `<div class="advert-detail">
+ const fromResults=browseViews.includes(history.state?.from);
+ return hero({title:a.title,description:a.area+' · '+a.nation,action:fromResults?{label:'Back to results',view:'return'}:{label:'Community adverts',view:'community'}}) + `<div class="advert-detail">
    <div class="detail-main">
-     ${a.kind === 'wanted' ? '' : `<section class="property-gallery" aria-labelledby="photos-title">
-       <h2 id="photos-title">Property photos</h2>
-       <div class="gallery-placeholder">${icon('image', 32)}<p>No property photos were supplied.</p></div>
-     </section>`}
      <section class="box stack" aria-labelledby="description-title">
        <h2 id="description-title">About this advert</h2>
        <p class="adtext">${e(a.body)}</p>
+       ${a.kind==='wanted'?'':`<p class="muted">${icon('image',18)} No property photos supplied</p>`}
        <small>Advert reference ${e(a.id)} · Expires ${dateMarkup(a.expires)}</small>
      </section>
    </div>
@@ -346,7 +449,15 @@ function details(id){
    </aside>
  </div>`;
 }
-function openSmart(){modal('Try smart search','<p>Tell us where you want to live, what kind of home you need and your monthly budget. You can change the suggested filters before you search again.</p><form class="form" id="smart-form"><label>What are you looking for?<textarea required name="query" maxlength="200" placeholder="A room in Cardiff for up to £750 a month"></textarea></label><div class="actions"><button type="button" class="link-button" data-example>Use an example</button></div><button class="btn primary">Suggest search filters</button></form>');}
+function openSmart(query=''){
+ modal('AI search',`<p>Describe the home, location and budget you have in mind. We’ll suggest filters on this device for you to check.</p>
+   <form class="form" id="smart-form"><label>What are you looking for?
+   <textarea required name="query" maxlength="200" placeholder="A room in Bristol for up to £850 a month">${e(query)}</textarea></label>
+   <div class="actions"><button type="button" class="link-button" data-example>Use an example</button></div>
+   <button class="btn primary">${icon('spark',18)} Suggest filters</button></form>`);
+ panel.querySelector('textarea').focus();
+}
+
 function formAction(title,desc,op,data){
  const destructive = op === 'erase' || op === 'withdraw' || (op === 'moderate' && data.decision !== 'approve');
  modal(title,'<p>'+e(desc)+'</p><div class="actions dialog-actions"><button class="btn outline" data-close>Cancel</button><button class="btn '+(destructive?'danger':'primary')+'" id="confirm-action">Confirm</button></div>');
@@ -368,8 +479,39 @@ function simulation(key){
 document.addEventListener('click',async ev=>{
  const b=ev.target.closest('button,[data-nav]');if(!b)return;const d=b.dataset;
  if('close' in d){leave();return;}
+ if(d.scroll){
+   const strip=main.querySelector('#area-strip');
+   const increment=strip.children[1].offsetLeft-strip.children[0].offsetLeft;
+   const end=strip.scrollWidth-strip.clientWidth;
+   const next=d.scroll==='1'?(strip.scrollLeft>=end-2?0:strip.scrollLeft+increment):(strip.scrollLeft<2?end:strip.scrollLeft-increment);
+   strip.scrollTo({left:next,behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'instant':'smooth'});
+   return;
+ }
+ if('saveSearch' in d || 'removeSearch' in d){
+   const key='saveSearch' in d?searchKey():searches[Number(d.removeSearch)];
+   const on=searches.includes(key);
+   searches=on?searches.filter(k=>k!==key):[key,...searches];
+   const persisted=store.write('searches',searches);
+   if(state.view==='saved')render();
+   else {b.setAttribute('aria-pressed',String(!on));b.querySelector('span').textContent=on?'Save search':'Saved';}
+   say((on?'Search removed.':'Search saved.')+(persisted?'':' This change lasts until you close the page.'));
+   return;
+ }
+ if('openSearch' in d){
+   const query=searches[Number(d.openSearch)].split('?')[1];
+   const view=new URLSearchParams(query).get('view');
+   if(browseViews.includes(view))go(view,filters(query));
+   return;
+ }
+ if('stepBack' in d){
+   const draft=draftState[mode()];
+   updateDraft(main.querySelector('#ad-form'));
+   if(draft.step===0)go('post');
+   else changeStep(draft.step-1);
+   return;
+ }
  if (d.filter) {
-   modal('Search filters', searchForm({id: 'filter-form', inDialog: true}), 'filter-dialog');
+   modal('Search filters', searchForm({id: state.view==='community'?'community-filters':'filter-form', inDialog: true, letting:state.view==='wanted'}), 'filter-dialog');
    const form = panel.querySelector('form');
    setFields(form, resultFilters(state.view));
    form.elements.area.value = main.querySelector('#result-search').elements.area.value;
@@ -401,13 +543,30 @@ document.addEventListener('click',async ev=>{
  }
  if(d.nav){
    dropdown.open = false;
+   if(d.nav==='return'){history.back();return;}
    if(d.nav==='smart'){openSmart();return;}
    if(d.nav==='menu'){modal('Navigation', navigationLinks());desktopMenu.setAttribute('aria-expanded','true');return;}
-   go(d.nav);return;
+   if('useSearch' in d && d.mode && !Object.keys(draftState[d.mode].ad).length) {
+     const filter=resultFilters(state.view);
+     const ad=draftState[d.mode].ad;
+     if(filter.area){
+       ad.area=filter.area;
+       ad.nation=findPlace(filter.area)?.nation;
+     }
+     if(d.mode==='wanted'&&filter.max) ad.rent=filter.max;
+   }
+   if(d.nav==='post' && !d.mode && (letting()||state.view==='wanted'))go('post',{mode:'offer'});
+   else go(d.nav,d.mode?{mode:d.mode}:{});
+   return;
  }
- if(d.place){const p=places.find(x=>x.id===d.place);if(p)go('search',{area:label(p)});return;}
+ if(d.place){
+   const p=places.find(x=>x.id===d.place);
+   const form=main.querySelector('#search-form');
+   if(p)go('wanted' in d?'wanted':'search',{...(form?fm(form):{}),area:label(p)});
+   return;
+ }
  if(d.save){const on=saved.includes(d.save);saved=on?saved.filter(x=>x!==d.save):[...saved,d.save];const persisted=store.write('places',saved);if(state.view==='saved')render();else reflectSaved();say((on?'Area removed.':'Area saved.')+(persisted?'':' This change lasts until you close the page.'));return;}
- if(d.role){state.role=d.role;render();return;}if(d.sim){simulation(d.sim);return;}
+ if(d.role){state.role=d.role;render();main.querySelector('[data-role][aria-pressed=true]').focus({preventScroll:true});return;}if(d.sim){simulation(d.sim);return;}
  if('example' in d){panel.querySelector('textarea').value='A flat in Cardiff for up to £1,000 a month';panel.querySelector('textarea').focus();return;}
  if ('refresh' in d) {
    if (browseViews.includes(state.view)) {
@@ -423,12 +582,21 @@ document.addEventListener('click',async ev=>{
    return;
  }
  if(d.ad){go('advert',{id:d.ad});return;}
- if('draft' in d){const f=document.querySelector('#ad-form');const v=fm(f);if(!v.area||!v.rent||!v.title){say('Enter a title, area and monthly rent or budget first.');return;}
- const title=v.title.trim().replace(/[.!?]+$/, '');
- const amount=v.kind==='wanted'?'Budget of '+money(v.rent)+' a month':money(v.rent)+' a month';
- const draft=amount+'. '+(billsText[v.bills]||'Bills to confirm')+'. '+title+'. '+(v.kind==='wanted'?'I’m looking for a home in ':'The home is in ')+v.area.trim()+'.';
- if(f.elements.body.value.trim()){modal('Replace the current description?','<p>'+e(draft)+'</p><div class="actions dialog-actions"><button class="btn outline" data-close>Keep my text</button><button class="btn primary" id="use-draft">Use this draft</button></div>');panel.querySelector('#use-draft').onclick=()=>{f.elements.body.value=draft;leave();};}else{f.elements.body.value=draft;f.elements.body.focus();}return;}
- if(d.enquire||d.answer){const answer=!!d.answer;modal(answer?'Reply to enquiry':'Send a free enquiry','<p>The other person will see this message in their LetMallow inbox.</p><form class="form" id="msg-form" data-mode="'+(answer?'answer':'enquire')+'" data-id="'+e(d.answer||d.enquire)+'"><label>Message<select name="message">'+opts(answer?contactReplies:contactQuestions)+'</select></label>'+(answer?'<label class="check"><input type="checkbox" name="shareContact">Share my sign-in email with the person who sent this enquiry so we can arrange a viewing.</label>':'')+'<button class="btn primary">Send message</button></form>');return;}
+ if('draft' in d){
+   const f=main.querySelector('#ad-form');
+   updateDraft(f);
+   const v=draftState[mode()].ad;
+   if(!v.title?.trim()||v.title.trim().length<5){say('Enter an advert title of at least five characters.');f.elements.title.focus();return;}
+   const draft=draftText(v);
+   const apply=()=>{f.elements.body.value=draft;f.elements.body.dispatchEvent(new Event('input',{bubbles:true}));f.elements.body.focus();};
+   if(v.body?.trim()){
+     modal('Replace your description?',`<p>${e(draft)}</p><div class="actions dialog-actions"><button class="btn outline" data-close>Keep my text</button><button class="btn primary" id="use-draft">Use this draft</button></div>`);
+     panel.querySelector('#use-draft').onclick=()=>{leave();apply();};
+   }else apply();
+   return;
+ }
+
+ if(d.enquire||d.answer){const answer=!!d.answer;modal(answer?'Reply to enquiry':'Send a free enquiry','<p>The other person will see this message in their LetMallow inbox.</p><form class="form" id="msg-form" data-mode="'+(answer?'answer':'enquire')+'" data-id="'+e(d.answer||d.enquire)+'"><label>Message<select name="message">'+opts(answer?('wantedReply' in d?contactReplies.slice(4):contactReplies.slice(0,4)):state.ads.find(a=>a.id===d.enquire)?.kind==='wanted'?contactQuestions.slice(3):contactQuestions.slice(0,3))+'</select></label>'+(answer?'<label class="check"><input type="checkbox" name="shareContact">Share my sign-in email with the person who sent this enquiry so we can arrange a viewing.</label>':'')+'<button class="btn primary">Send message</button></form>');return;}
  if(d.withdraw){formAction('Withdraw this advert?','It will be removed along with its enquiries.','withdraw',{id:d.withdraw});return;}
  if(d.approve){formAction('Approve this advert?','Check that the advertiser has permission, the location and fixed rent are correct, and the advert includes the key terms. For homes in Wales, check registration and licensing or an applicable exemption. Approving makes the advert public.','moderate',{id:d.approve,decision:'approve',checked:true});return;}
  if(d.reject||d.unpublish){formAction('Remove from publication?','People will no longer see this advert in public search.','moderate',{id:d.reject||d.unpublish,decision:d.reject?'reject':'unpublish'});return;}
@@ -437,11 +605,13 @@ document.addEventListener('click',async ev=>{
  try{state.coupon??={};const requestId=state.coupon[d.pay]??=crypto.randomUUID();const data=await api('checkout',{product:d.pay,requestId});location.assign(data.url);}catch(err){say(err.message);b.disabled=false;}return;}
 });
 document.addEventListener('submit',async ev=>{
- const f=ev.target;if(!['search-form','result-search','filter-form','smart-form','ad-form','msg-form'].includes(f.id))return;ev.preventDefault();
+ const f=ev.target;if(!['search-form','result-search','filter-form','community-filters','smart-form','ad-form','msg-form'].includes(f.id))return;ev.preventDefault();
  const data=fm(f);
- if (['search-form', 'result-search', 'filter-form'].includes(f.id)) {
+ if (['search-form', 'result-search', 'filter-form', 'community-filters'].includes(f.id)) {
    const selection = {...resultFilters(state.view), ...data, area: data.area.trim()};
    const view = state.view === 'community' ? 'community' : selection.kind === 'wanted' ? 'wanted' : 'search';
+   if(view==='wanted') { selection.min=selection.min||selection.max; delete selection.max; }
+   else delete selection.min;
    go(view, selection);
    return;
  }
@@ -452,8 +622,17 @@ document.addEventListener('submit',async ev=>{
      const {interpret} = await import('./smart-search.mjs');
      if (!f.isConnected || !dialog.open) return;
      const parsed = interpret(data.query);
-     go('search', parsed);
-     say(parsed.area || parsed.max || parsed.kind !== 'any' ? 'We’ve applied the suggested filters. You can change them in the results.' : 'We couldn’t suggest filters. Try adding a town, home type or monthly budget.');
+     if(!parsed.area&&!parsed.max&&parsed.kind==='any'){
+       panel.querySelector('.error').textContent='We couldn’t recognise a location, property type or budget. Try adding one of these.';
+       return;
+     }
+     modal('Check your filters','<p>These are the details we recognised. Change anything we missed before searching.</p>'+searchForm({id:'filter-form',inDialog:true})+'<button class="link-button" id="edit-query">Edit your description</button>');
+     const form=panel.querySelector('form');
+     setFields(form,parsed);
+     form.querySelector('button[type=submit]').textContent='Search';
+     panel.querySelector('#edit-query').onclick=()=>openSmart(data.query);
+     form.elements.area.focus();
+
    } catch {
      panel.querySelector('.error').textContent = 'Smart search could not load. Try again.';
    } finally {
@@ -461,10 +640,44 @@ document.addEventListener('submit',async ev=>{
    }
    return;
  }
+ if(f.id==='ad-form'){
+   const draft=draftState[mode()];
+   updateDraft(f);
+   const ad=draft.ad;
+   const error=f.querySelector('.error');
+   const problem=(field,text)=>{error.textContent=text; f.elements[field].focus();};
+   for(const [name,min] of [['area',2],['title',5],['body',25]]){
+     if(!f.elements[name]) continue;
+     ad[name]=ad[name].trim();
+     if(ad[name].length<min) return problem(name,'Enter at least '+min+' characters.');
+     if(/[\w.+-]+@[\w.-]+\.[a-z]{2,}|https?:\/\/|(?:\+44|\b0)\s*\d[\d\s()-]{8,}\d/i.test(ad[name]))
+       return problem(name,'Remove contact details and links from your public advert.');
+   }
+   if(draft.step===1&&ad.proof){
+     let u;
+     try { u=new URL(ad.proof); }
+     catch { return problem('proof','Enter a full web address.'); }
+     if(u.protocol!=='https:'||u.port||u.username||u.password||u.pathname.length<2||!/^(www\.)?(spareroom\.co\.uk|openrent\.co\.uk|rightmove\.co\.uk|zoopla\.co\.uk|onthemarket\.com)$/.test(u.hostname))
+       return problem('proof','Enter an https advert link from one of the listed websites.');
+   }
+   if(draft.step<2){changeStep(draft.step+1);return;}
+   if(!state.session.signedIn||!f.elements.authority?.checked)return;
+ }
  const button=f.querySelector('button[type=submit],button.primary');button.disabled=true;
- try{if(f.id==='ad-form'){await api('submit',{...data,authority:f.elements.authority.checked});go('account');say('We’ve received your advert for review.');}
- else{await api(f.dataset.mode,{id:f.dataset.id,shareContact:!!f.elements.shareContact?.checked,[f.dataset.mode==='answer'?'answer':'question']:data.message});go(state.view === 'messages' ? 'messages' : 'account');say('Message sent.');}}
- catch(err){const errBox=f.querySelector('.error')||panel.querySelector('.error');if(errBox)errBox.textContent=err.message;else say(err.message);button.disabled=false;}
+ try{
+   if(f.id==='ad-form'){
+     const type=mode();
+     f.querySelector('[data-step-back]').disabled=true;
+     await api('submit',{...draftState[type].ad,authority:true});
+     draftState[type]={ad:{},step:0};
+     if(f.isConnected)go('account');
+     say('Your advert is waiting for review.');
+   }else{
+     await api(f.dataset.mode,{id:f.dataset.id,shareContact:!!f.elements.shareContact?.checked,[f.dataset.mode==='answer'?'answer':'question']:data.message});
+     if(f.isConnected){go('messages');say('Message sent.');}
+   }
+ }
+ catch(err){if(f.id==='ad-form')f.querySelector('[data-step-back]').disabled=false;const errBox=f.querySelector('.error')||panel.querySelector('.error');if(errBox)errBox.textContent=err.message;else say(err.message);button.disabled=false;}
 });
 function dismissDropdownOutside(event) {
   if (dropdown.open && !dropdown.contains(event.target)) dropdown.open = false;
@@ -476,8 +689,19 @@ document.addEventListener('keydown', event => {
   dropdown.open = false;
   if (dropdown.contains(event.target)) dropdown.querySelector('summary').focus();
 });
-matchMedia('(min-width: 768px)').addEventListener('change', () => { dropdown.open = false; });
+matchMedia('(min-width: 1024px)').addEventListener('change', () => { dropdown.open = false; });
 dialog.addEventListener('close', () => desktopMenu.removeAttribute('aria-expanded'));
-window.addEventListener('popstate',()=>{leave();dropdown.open=false;prefersMap=false;render();});
+// Prevent a second framework navigation from replacing a restored list with
+// the server's empty shell. Leave unrelated browser history alone.
+window.addEventListener('popstate',event=>{
+  if(!event.state?.letmallow || location.pathname!=='/')return;
+  event.stopImmediatePropagation();
+  leave();
+  dropdown.open=false;
+  prefersMap=!!event.state.map;
+  render();
+  main.focus({preventScroll:true});
+  window.scrollTo(0,event.state.y||0);
+},{capture:true});
 dialog.addEventListener('click',ev=>{if(ev.target===dialog){const r=dialog.getBoundingClientRect();if(ev.clientX<r.left||ev.clientX>r.right||ev.clientY<r.top||ev.clientY>r.bottom)leave();}});
 render();
